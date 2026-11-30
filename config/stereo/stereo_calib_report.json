@@ -1,7 +1,9 @@
 {
- "method": "stereoCalibrate",
+ "method": "median-of-pairs",
+ "intrinsics": "fixed: stereo_calib.npz",
  "swapped_lr": false,
  "pairs_used": [
+  "L_00",
   "L_01",
   "L_02",
   "L_03",
@@ -21,322 +23,211 @@
   "L_17",
   "L_18",
   "L_19",
-  "L_20",
-  "L_21",
-  "L_22",
-  "L_23",
-  "L_24",
-  "L_25",
-  "L_26",
-  "L_27",
-  "L_28",
-  "L_29",
-  "L_30",
-  "L_31",
-  "L_32",
-  "L_33"
+  "L_20"
  ],
- "dropped": [
-  [
-   "L_00",
-   28.68
-  ]
- ],
+ "dropped": [],
  "size": [
   640,
   480
  ],
- "square_mm": 24.2,
+ "square_mm": 25.2299,
  "board": [
   9,
   6
  ],
- "stereo_rms_px": 1.246,
- "rect_dy_median_px": 0.683,
+ "stereo_rms_px": 0.183,
+ "rect_dy_median_px": 0.073,
  "rect_dy_per_pair": [
-  1.59,
-  0.54,
-  0.64,
-  0.82,
-  0.68,
-  0.74,
-  0.82,
-  0.88,
-  0.88,
-  0.73,
-  0.77,
-  0.88,
-  0.4,
-  0.5,
-  0.63,
-  0.53,
-  0.37,
+  0.07,
+  0.07,
+  0.06,
+  0.03,
+  0.04,
+  0.04,
+  0.05,
+  0.06,
+  0.07,
+  0.07,
+  0.07,
+  0.08,
+  0.15,
+  0.13,
+  0.16,
   0.23,
-  0.29,
-  0.18,
   0.22,
-  0.23,
-  0.25,
   0.22,
-  1.06,
-  1.12,
-  1.25,
-  1.03,
-  1.0,
-  0.2,
-  0.18,
-  1.23,
-  0.7
+  0.21,
+  0.26,
+  0.05
  ],
  "disparity_per_pair": [
-  32.7,
-  49.5,
-  49.6,
-  47.9,
-  49.6,
-  49.7,
-  50.0,
-  38.5,
   38.8,
   38.9,
-  38.9,
+  39.1,
+  38.5,
   38.6,
-  46.8,
-  46.6,
-  46.4,
-  46.7,
-  47.0,
-  59.2,
-  59.4,
-  59.1,
-  59.2,
-  59.2,
-  58.6,
-  59.2,
-  39.4,
-  40.1,
-  42.5,
-  42.0,
-  43.5,
-  41.9,
-  41.4,
-  42.5,
-  44.0
+  38.6,
+  38.6,
+  39.9,
+  39.8,
+  39.8,
+  39.8,
+  39.9,
+  48.3,
+  48.3,
+  48.3,
+  58.8,
+  58.8,
+  58.9,
+  58.9,
+  58.9,
+  58.7
  ],
- "err_left_px": 0.166,
- "err_right_px": 0.165,
- "baseline_mm": 33.31,
+ "err_left_px": 0.163,
+ "err_right_px": 0.161,
+ "baseline_mm": 36.5,
  "T_mm": [
-  -33.19,
-  2.07,
-  1.93
+  -36.49,
+  -0.12,
+  0.85
  ],
- "rot_deg": 3.643,
+ "rot_deg": 1.954,
  "fx_left": 603.1,
  "fx_right": 604.7,
  "hfov_left_deg": 55.9,
  "hfov_right_deg": 55.77,
- "rect_focal_px": 660.1,
- "grade": "보통",
- "npz": "/data/notebooks/height/stereo_calib_all.npz",
+ "rect_focal_px": 617.9,
+ "grade": "우수",
+ "npz": "C:\\Users\\SAMSUNG\\AppData\\Local\\Temp\\tmpcgrwakvl\\stereo_calib.npz",
  "pair_distances": [
   {
+   "pair": "L_00",
+   "pnp_cm": 58.7,
+   "stereo_cm": 58.1,
+   "tilt_deg": 1.5
+  },
+  {
    "pair": "L_01",
-   "pnp_cm": 46.0,
-   "stereo_cm": 68.0,
-   "tilt_deg": 24.8
+   "pnp_cm": 58.7,
+   "stereo_cm": 58.0,
+   "tilt_deg": 1.4
   },
   {
    "pair": "L_02",
-   "pnp_cm": 44.2,
-   "stereo_cm": 44.4,
-   "tilt_deg": 3.0
+   "pnp_cm": 58.5,
+   "stereo_cm": 57.8,
+   "tilt_deg": 1.1
   },
   {
    "pair": "L_03",
-   "pnp_cm": 44.1,
-   "stereo_cm": 44.3,
-   "tilt_deg": 2.9
+   "pnp_cm": 58.7,
+   "stereo_cm": 58.6,
+   "tilt_deg": 1.4
   },
   {
    "pair": "L_04",
-   "pnp_cm": 45.8,
-   "stereo_cm": 45.9,
-   "tilt_deg": 28.5
-  },
-  {
-   "pair": "L_05",
-   "pnp_cm": 44.1,
-   "stereo_cm": 44.3,
-   "tilt_deg": 2.9
-  },
-  {
-   "pair": "L_06",
-   "pnp_cm": 44.0,
-   "stereo_cm": 44.3,
-   "tilt_deg": 2.7
-  },
-  {
-   "pair": "L_07",
-   "pnp_cm": 44.0,
-   "stereo_cm": 44.0,
-   "tilt_deg": 2.5
-  },
-  {
-   "pair": "L_08",
-   "pnp_cm": 58.1,
-   "stereo_cm": 57.1,
-   "tilt_deg": 2.8
-  },
-  {
-   "pair": "L_09",
-   "pnp_cm": 58.2,
-   "stereo_cm": 56.6,
-   "tilt_deg": 2.6
-  },
-  {
-   "pair": "L_10",
-   "pnp_cm": 57.9,
-   "stereo_cm": 56.5,
-   "tilt_deg": 2.7
-  },
-  {
-   "pair": "L_11",
-   "pnp_cm": 57.8,
-   "stereo_cm": 56.5,
-   "tilt_deg": 2.6
-  },
-  {
-   "pair": "L_12",
-   "pnp_cm": 57.7,
-   "stereo_cm": 56.9,
-   "tilt_deg": 2.8
-  },
-  {
-   "pair": "L_13",
-   "pnp_cm": 47.8,
-   "stereo_cm": 46.9,
-   "tilt_deg": 3.6
-  },
-  {
-   "pair": "L_14",
-   "pnp_cm": 47.8,
-   "stereo_cm": 47.2,
-   "tilt_deg": 2.1
-  },
-  {
-   "pair": "L_15",
-   "pnp_cm": 48.1,
-   "stereo_cm": 47.4,
-   "tilt_deg": 3.5
-  },
-  {
-   "pair": "L_16",
-   "pnp_cm": 47.8,
-   "stereo_cm": 47.1,
-   "tilt_deg": 2.6
-  },
-  {
-   "pair": "L_17",
-   "pnp_cm": 47.5,
-   "stereo_cm": 46.7,
-   "tilt_deg": 1.9
-  },
-  {
-   "pair": "L_18",
-   "pnp_cm": 37.7,
-   "stereo_cm": 37.2,
-   "tilt_deg": 2.2
-  },
-  {
-   "pair": "L_19",
-   "pnp_cm": 37.7,
-   "stereo_cm": 37.0,
+   "pnp_cm": 58.6,
+   "stereo_cm": 58.5,
    "tilt_deg": 1.3
   },
   {
+   "pair": "L_05",
+   "pnp_cm": 58.6,
+   "stereo_cm": 58.5,
+   "tilt_deg": 1.0
+  },
+  {
+   "pair": "L_06",
+   "pnp_cm": 58.6,
+   "stereo_cm": 58.5,
+   "tilt_deg": 0.9
+  },
+  {
+   "pair": "L_07",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.6,
+   "tilt_deg": 1.5
+  },
+  {
+   "pair": "L_08",
+   "pnp_cm": 56.5,
+   "stereo_cm": 56.7,
+   "tilt_deg": 1.7
+  },
+  {
+   "pair": "L_09",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.7,
+   "tilt_deg": 1.9
+  },
+  {
+   "pair": "L_10",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.6,
+   "tilt_deg": 0.8
+  },
+  {
+   "pair": "L_11",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.6,
+   "tilt_deg": 0.8
+  },
+  {
+   "pair": "L_12",
+   "pnp_cm": 46.2,
+   "stereo_cm": 46.7,
+   "tilt_deg": 1.3
+  },
+  {
+   "pair": "L_13",
+   "pnp_cm": 46.3,
+   "stereo_cm": 46.7,
+   "tilt_deg": 1.5
+  },
+  {
+   "pair": "L_14",
+   "pnp_cm": 46.3,
+   "stereo_cm": 46.7,
+   "tilt_deg": 1.7
+  },
+  {
+   "pair": "L_15",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.3,
+   "tilt_deg": 2.2
+  },
+  {
+   "pair": "L_16",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.4,
+   "tilt_deg": 3.2
+  },
+  {
+   "pair": "L_17",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.3,
+   "tilt_deg": 4.3
+  },
+  {
+   "pair": "L_18",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.3,
+   "tilt_deg": 4.9
+  },
+  {
+   "pair": "L_19",
+   "pnp_cm": 37.6,
+   "stereo_cm": 38.3,
+   "tilt_deg": 5.4
+  },
+  {
    "pair": "L_20",
-   "pnp_cm": 37.7,
-   "stereo_cm": 37.2,
-   "tilt_deg": 2.2
-  },
-  {
-   "pair": "L_21",
-   "pnp_cm": 37.7,
-   "stereo_cm": 37.2,
-   "tilt_deg": 2.4
-  },
-  {
-   "pair": "L_22",
-   "pnp_cm": 37.7,
-   "stereo_cm": 37.1,
-   "tilt_deg": 2.2
-  },
-  {
-   "pair": "L_23",
-   "pnp_cm": 38.0,
-   "stereo_cm": 37.5,
-   "tilt_deg": 5.0
-  },
-  {
-   "pair": "L_24",
-   "pnp_cm": 37.7,
-   "stereo_cm": 37.1,
-   "tilt_deg": 2.3
-  },
-  {
-   "pair": "L_25",
-   "pnp_cm": 56.0,
-   "stereo_cm": 55.7,
-   "tilt_deg": 8.9
-  },
-  {
-   "pair": "L_26",
-   "pnp_cm": 55.7,
-   "stereo_cm": 54.9,
-   "tilt_deg": 10.9
-  },
-  {
-   "pair": "L_27",
-   "pnp_cm": 52.2,
-   "stereo_cm": 51.7,
-   "tilt_deg": 31.3
-  },
-  {
-   "pair": "L_28",
-   "pnp_cm": 52.7,
-   "stereo_cm": 52.3,
-   "tilt_deg": 30.7
-  },
-  {
-   "pair": "L_29",
-   "pnp_cm": 51.0,
-   "stereo_cm": 50.5,
-   "tilt_deg": 25.1
-  },
-  {
-   "pair": "L_30",
-   "pnp_cm": 52.7,
-   "stereo_cm": 52.4,
-   "tilt_deg": 35.8
-  },
-  {
-   "pair": "L_31",
-   "pnp_cm": 53.5,
-   "stereo_cm": 53.1,
-   "tilt_deg": 30.7
-  },
-  {
-   "pair": "L_32",
-   "pnp_cm": 52.2,
-   "stereo_cm": 51.7,
-   "tilt_deg": 19.5
-  },
-  {
-   "pair": "L_33",
-   "pnp_cm": 50.3,
-   "stereo_cm": 49.9,
-   "tilt_deg": 31.2
+   "pnp_cm": 37.6,
+   "stereo_cm": 38.4,
+   "tilt_deg": 5.3
   }
- ]
+ ],
+ "baseline_from_photos_mm": 35.01,
+ "baseline_forced_mm": 36.5,
+ "square_effective_mm": 25.2299
 }

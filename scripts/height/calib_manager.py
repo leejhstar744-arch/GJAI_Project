@@ -13,7 +13,7 @@
     set-reference --pair ... [--cm 42.0]
                                  지금 보정이 맞을 때 트레이 거리를 기준으로 기록 (B 가 좌우 돌아감까지 맞추게 함)
                                  --cm 을 주면 줄자로 잰 카메라→트레이 거리를 기록
-    checkerboard --square 24.2 (--since 2026-11-27T10:00 | --dir calib) [--board 9x6] [--width 640] [--force]
+    checkerboard --square 24.2 (--since 2026-11-27T10:00 | --dir calib | --zip board.zip) [--board 9x6] [--width 640] [--keep-intrinsics] [--baseline-mm 40] [--force]
                                  A: 체커보드 사진으로 전체 재보정 → 검증 → 저장·교체
     rollback [--to ID]           이전 버전(또는 지정 버전)으로 되돌리기
 
@@ -124,9 +124,12 @@ def cmd_set_reference(a):
 def cmd_checkerboard(a):
     hc = height_config()
     store = get_store(hc)
-    r = checkerboard.run(store, a.square, a.board, a.width, pairs_dir=a.dir, since=a.since,
+    r = checkerboard.run(store, a.square, a.board, a.width, pairs_dir=a.dir, since=a.since, zip_path=a.zip,
                          min_pairs=a.min_pairs, max_dy_px=a.max_dy,
-                         max_baseline_change=1e9 if a.force else 0.10)
+                         max_baseline_change=1e9 if a.force else 0.10, keep_intrinsics=a.keep_intrinsics,
+                         baseline_mm=a.baseline_mm)
+    if r.pairing:
+        print(r.pairing)
     if a.verbose and r.log:
         print(r.log)
     if r.ok:
@@ -172,6 +175,12 @@ def main():
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--since", help="API 에서 이 시각 이후 동시 촬영 사진을 받음 (예 2026-11-27T10:00)")
     p.add_argument("--dir", help="이미 모아 둔 L_NN/R_NN 사진 폴더")
+    p.add_argument("--zip", help="체커보드 사진 ZIP (카메라는 파일·폴더 이름의 CL/CR·C1/C2·L/R 로, "
+                                 "짝은 사이드카 request_id·이름·촬영 시각으로 맞춤)")
+    p.add_argument("--keep-intrinsics", action="store_true",
+                   help="렌즈 특성(초점거리 · 왜곡)을 지금 보정 값으로 고정하고 두 카메라 자세만 계산 (보드를 기울여 찍지 않았을 때)")
+    p.add_argument("--baseline-mm", type=float,
+                   help="자로 잰 카메라 간격 mm — 계산된 간격이 이 값이 되도록 칸 크기를 비례로 맞춤 (간격 변화 검사 생략)")
     p.add_argument("--min-pairs", type=int, default=6)
     p.add_argument("--max-dy", type=float, default=1.5, help="통과 기준: 평행화 세로 어긋남 중앙값 px")
     p.add_argument("--force", action="store_true", help="카메라 간격이 10%% 넘게 바뀌어도 저장")

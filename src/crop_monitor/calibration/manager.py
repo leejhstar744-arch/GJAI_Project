@@ -91,7 +91,8 @@ def classify(h: dict, cfg: AutoCalibConfig) -> str:
 
 
 A_HINT = ("체커보드 재보정(A)이 필요합니다: 보드를 여러 위치·각도로 동시 촬영한 뒤 "
-          "uv run python scripts/height/calib_manager.py checkerboard --since <촬영 시작 시각> --square 24.2")
+          "uv run python scripts/height/calib_manager.py checkerboard --since <촬영 시작 시각> --square 24.2 "
+          "(사진을 ZIP 으로 모았으면 --since 대신 --zip <체커보드.zip>; 파일·폴더 이름에 CL/CR 표시 필요)")
 
 
 def maintain(pairs, height_cfg, cfg: AutoCalibConfig | None = None, dry_run: bool = False,

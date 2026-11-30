@@ -4,15 +4,15 @@
 # ─────────────────────────────────────────────
 # 카메라: 천장 카메라 2대
 #   names        : 입력 이미지 이름. 생장 단계 모듈(config/rose/holes.yaml)의 카메라 이름과 같아야 함
-#   stereo_left  : stereo_calib.npz 의 왼쪽 카메라(C2)에 해당하는 이미지
-#   stereo_right : 오른쪽 카메라(C1)
-#   생장 단계 샘플(rose_CL/CR.jpg)로 확인한 결과, 생장 단계의 CR 이 스테레오 왼쪽이었음
-#   (CL 을 왼쪽으로 넣으면 정렬 후 세로 어긋남 49.8px, CR 을 왼쪽으로 넣으면 4.2px)
+#   stereo_left  : stereo_calib.npz 의 왼쪽 카메라에 해당하는 이미지
+#   stereo_right : 오른쪽 카메라
+#   2026-11-30 체커보드 재보정(A, 20261130T130852_A, 줄자 58cm 기준 간격 36.5mm): 왼쪽 = CUBE001-C1 = CL (시차 +70px 로 판정)
+#   (11/11 보정 때는 CR 이 왼쪽이었음 — 11/27 사진에서 "좌우 바뀜" 으로 나온 것과 같은 변화)
 # ─────────────────────────────────────────────
 cameras:
   names: [CL, CR]
-  stereo_left: CR
-  stereo_right: CL
+  stereo_left: CL
+  stereo_right: CR
 
 # ─────────────────────────────────────────────
 # 작물 높이 공통 모듈 (helpai-Height / stereo_pair.py)

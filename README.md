@@ -64,6 +64,15 @@ uv run python scripts/run.py --crop A --CL data/samples/rose_CL.jpg --CR data/sa
 `--out` 을 주면 `out/run/<시각>/` 에 `report.md`, `crop_data.json`, 모듈별 시각화(`growth/`, `disease/`, `height/`)가 저장됩니다.
 구멍 자동 찾기 확인 그림은 `growth/holes_<카메라>.jpg` 입니다.
 
+사진 파일 대신 **카메라 API 의 최신 동시 촬영 쌍**으로 실행할 수도 있습니다 (`config/crops.yaml` 의 `camera_api`, 토큰은 `LEAFDX_API_TOKEN` 또는 `secrets/SMARTCUBE_API_TOKEN`).
+
+```powershell
+uv run python scripts/run.py --crop A --from-api --out out/run
+uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00 --out out/run
+```
+
+받은 사진은 결과 폴더(`--out` 이 없으면 `out/api_inputs/<시각>/`)에 `input_CL.jpg`, `input_CR.jpg`, `input_api.json`(쌍 번호 · 촬영 시각)으로 남습니다. `--from-api` 와 `--CL/--CR` 는 함께 쓸 수 없고, `--since` 는 `--from-api` 와만 씁니다. 최근 3일 안에서 가장 새 쌍을 씁니다.
+
 ## 설정 파일
 
 | 파일 | 내용 |
@@ -72,8 +81,8 @@ uv run python scripts/run.py --crop A --CL data/samples/rose_CL.jpg --CR data/sa
 | `config/rules/A.yaml` | 장미 등급 라벨·정상 높이 범위, 잎 이상 유형별 심각도, 경고 기준, VLM 판정 반영 (`vlm_apply`) |
 | `config/rose/growth.yaml`, `holes.yaml` | 생장 단계 원본 설정 (트레이 배치, 구멍 자동 찾기 `holes_auto`, 빈 화분 판정, 검출·등급·Claude 검수). `holes.yaml` 은 고정 구멍 좌표 (자동 찾기 실패 때 사용) |
 | `config/rose/disease.json` | 잎 이상 원본 설정 (잎 탐지·분류 임계값) |
-| `config/stereo/stereo_calib.npz` | 지금 쓰는 스테레오 보정. 처음 보정은 2026-11-11 체커보드 33쌍 (간격 33.3mm) |
-| `config/stereo/history/` | 보정 이력 (`current.json` = 지금 버전). 지금은 11/27 실행 중 B 가 만든 `20261127T111348_B`, `calib_manager.py rollback` 으로 처음 보정으로 되돌릴 수 있음 |
+| `config/stereo/stereo_calib.npz` | 지금 쓰는 스테레오 보정. 2026-11-30 실제 체커보드 21쌍으로 재보정 (간격 36.5mm, 줄자 58cm 기준). 처음 보정은 2026-11-11 체커보드 33쌍 (간격 33.3mm) |
+| `config/stereo/history/` | 보정 이력 (`current.json` = 지금 버전). 지금은 11/30 A `20261130T130852_A`. 40mm 로 맞춘 `20261130T114817_A`, 11/27 B, 처음 보정도 남아 있어 `calib_manager.py rollback --to <ID>` 로 되돌릴 수 있음 |
 
 자주 바꾸는 값
 
@@ -90,7 +99,8 @@ uv run python scripts/run.py --crop A --CL data/samples/rose_CL.jpg --CR data/sa
 
 ### 스테레오 좌우 주의
 
-`stereo_calib.npz` 의 왼쪽 = 천장 C2 입니다. 생장 단계 샘플 사진으로 확인해 보니 **생장 단계 모듈의 CR 이 스테레오 왼쪽**이어서 `cameras.stereo_left: CR` 로 두었습니다.
+2026-11-30 재보정에서 `stereo_calib.npz` 의 왼쪽 = **CUBE001-C1 = CL** 로 나와 `cameras.stereo_left: CL` 로 바꿨습니다 (시차 +70px).
+11/11 보정 때는 CR(C2) 이 왼쪽이었습니다 — 11/27 사진에서 "좌우 바뀜" 으로 나온 것과 같은 변화입니다.
 보고서에 "정렬 후 세로 어긋남" 경고가 나오면 카메라가 움직였거나 좌우가 바뀐 것이니 다시 보정하세요.
 
 ## 보정 관리 (A 체커보드 재보정 + B 자동 미세 조정)
@@ -125,6 +135,8 @@ uv run python scripts/height/calib_manager.py check --pair data/samples/rose_CL.
 uv run python scripts/height/calib_manager.py auto --pair data/samples/rose_CL.jpg data/samples/rose_CR.jpg --dry-run
 uv run python scripts/height/calib_manager.py auto --from-api --n 3
 uv run python scripts/height/calib_manager.py checkerboard --since 2026-11-27T10:00 --square 24.2
+uv run python scripts/height/calib_manager.py checkerboard --zip 체커보드.zip --square 24.2
+uv run python scripts/height/calib_manager.py checkerboard --dir out/calib_20261130 --square 24.2 --keep-intrinsics --baseline-mm 36.5
 uv run python scripts/height/calib_manager.py set-reference --from-api --n 1
 uv run python scripts/height/calib_manager.py rollback
 ```
@@ -132,11 +144,28 @@ uv run python scripts/height/calib_manager.py rollback
 - `--pair CL.jpg CR.jpg` 는 파이프라인 카메라 이름 순서입니다. 스테레오 좌우는 `cameras.stereo_left/right` 로 자동 배치됩니다.
 - `--from-api` 는 스마트큐브 서버에서 두 ESP32-CAM 의 동시 촬영(pair) 사진을 받습니다 (`config/crops.yaml` 의 `camera_api`).
   토큰은 환경 변수 `LEAFDX_API_TOKEN` 또는 `secrets/SMARTCUBE_API_TOKEN` 파일 (git 에 안 올라감).
+- A 의 사진은 세 가지로 넣습니다: `--since`(API 에서 받기), `--dir`(L_NN.jpg / R_NN.jpg 폴더), `--zip`(체커보드 사진 ZIP).
+  `--zip` 은 압축을 풀고 (`calibration/zip_pairs.py`)
+  - 카메라: 파일 이름(없으면 폴더 이름)의 카메라 SN(`CUBE001-C1`), `CL`/`CR`, `C1`/`C2`, `left`/`right`, `L`/`R` 로 판정 → `stereo_left` 카메라가 L
+  - 짝: ① 사이드카 `<이름>.json` 의 `request_id` ② 카메라 표시만 다른 같은 이름 (`CL_03.jpg` ↔ `CR_03.jpg`, `left/01.jpg` ↔ `right/01.jpg`) ③ 이름 속 촬영 시각(`20261129_163544…`)이 2초 안
+  - 짝 결과 요약이 출력되고(`--verbose` 면 쌍별 목록), 짝이 6쌍 미만이면 이유(카메라를 모르는 사진 / 짝 없는 사진 예시)와 함께 멈춥니다. 좌우가 반대로 붙어도 계산에서 바로잡습니다.
 - 확인 그림(평행화 전후 + 가로선)은 `out/calib/<시각>/` 에 저장됩니다.
 - 테스트는 운영 중 바뀌는 보정 대신 처음 보정의 복사본(`tests/data/stereo_calib_ref.npz`)을 씁니다.
 - 설정: `config/crops.yaml` 의 `height.autocalib` (파이프라인 안 자동 실행 `in_pipeline`, 기준값, B 검증 기준).
 - A 는 원본 도구(`collect_pairs.py`, `stereo_calibrate.py`)를 그대로 실행하고, 결과를 검증(세로 어긋남 ≤ 1.5px,
-  쌍 6개 이상, 간격 변화 10% 이내)한 뒤 이력에 넣습니다.
+  쌍 6개 이상, 간격 변화 10% 이내, 렌즈를 새로 계산했으면 초점거리 변화 20% 이내)한 뒤 이력에 넣습니다. 실패하면 이유를 알려 주고 지금 보정은 그대로 둡니다.
+- `--keep-intrinsics`: 렌즈 특성(K, D)을 지금 보정 값으로 고정하고 쌍마다 solvePnP 로 두 카메라 자세만 계산합니다 (`stereo_calibrate.py --intrinsics`).
+  보드를 바닥에 눕혀서만 찍으면 초점거리가 틀리게 나오기 때문입니다 (11/30: 604px → 72px). 렌즈까지 새로 계산하려면 보드를 30° 정도 기울인 사진도 찍으세요.
+- `--baseline-mm`: 계산된 카메라 간격이 이 값이 되도록 칸 크기를 비례로 바꿔 한 번 더 계산합니다 (간격 변화 검사 생략).
+  거리는 간격에 비례하므로 **줄자로 잰 카메라 → 바닥 거리에 맞는 간격**을 넣는 것이 가장 정확합니다.
+  이력에 `baseline_from_photos_mm`(사진 값), `baseline_forced_mm`, `square_effective_mm`(계산에 쓴 칸)이 남습니다.
+
+### 2026-11-30 실제 체커보드 A
+- 사진: 카메라 서버의 체커보드 동시 촬영 중 보드가 두 사진 모두에서 잡힌 21쌍 (`out/calib_20261130`, 칸 24.2mm, L = CUBE001-C1).
+- 보드를 눕혀만 찍어 렌즈를 새로 계산하면 실패 → `--keep-intrinsics` 로 세로 어긋남 0.073px.
+- 칸 24.2mm 로는 간격 35mm, 직접 잰 간격은 40mm 로 서로 맞지 않아, 줄자로 잰 카메라 → 바닥 **58cm** 에 맞춰 `--baseline-mm 36.5`
+  (바닥 보드 계산 거리 57.8 ~ 58.0cm). 11/29 트레이 사진 세로 어긋남 0.35px.
+- 다음: 트레이 사진으로 `set-reference --from-api` 기록, 높이를 아는 물체로 확인. `data/samples` 장미 사진은 예전 배치라 새 보정과 맞지 않습니다.
 
 ## 구멍 위치 자동 찾기
 
@@ -164,8 +193,8 @@ uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 
   `dark_v_max 110 / dark_s_max 100 / empty_ratio 0.25`, 원 반지름 `radius_ratio 0.25` 로 사진 3세트 36칸 모두 맞음
   (식물 칸 최고 0.22, 빈 칸 최저 0.28. 예전 100 / 채도 조건 없음 / 0.30 은 0.44 와 0.40 으로 겹침.
   간격 보정 후 원이 화분에 정확히 맞자 반지름 0.3 은 흙·화분 벽까지 덮어 0.25 / 0.26 으로 거의 붙어서 0.25 로 줄임).
-- 보정: 지금 좌우(CR = 왼쪽)로는 시차가 음수, 바꾸면 세로 어긋남 36px → **좌우가 바뀌었고 카메라도 크게 움직임**.
-  `calib_manager.py check` 가 이것을 "좌우 바뀜" 으로 알려 줍니다. 좌우 설정을 확인한 뒤 체커보드 재보정(A)이 필요합니다.
+- 보정: 그때 좌우(CR = 왼쪽)로는 시차가 음수, 바꾸면 세로 어긋남 36px → **좌우가 바뀌었고 카메라도 크게 움직임**.
+  `calib_manager.py check` 가 이것을 "좌우 바뀜" 으로 알려 줬고, 11/30 체커보드 재보정(A)으로 해결 (위 "2026-11-30 실제 체커보드 A").
 
 ## 작물 추가 (작물 N)
 
@@ -178,6 +207,6 @@ uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 
 ## 테스트
 
 ```powershell
-uv run pytest                  # 전체 33개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest                  # 전체 38개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
 uv run pytest -m "not slow"    # 빠른 테스트만
 ```

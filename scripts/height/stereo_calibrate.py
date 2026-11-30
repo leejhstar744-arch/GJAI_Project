@@ -9,6 +9,9 @@
      (두 사진 사이에 보드나 카메라가 움직인 쌍 — 한 쌍만 있어도 stereoCalibrate 가 엉뚱한 답으로 수렴한다)
   3) 교차검증: stereoCalibrate 결과와 쌍별 중앙값 자세를 평행화 세로 어긋남으로 비교해 더 나은 쪽을 저장
      (두 해의 간격이 5% 넘게 다르면 쌍별 자세를 저장 — 세로 어긋남은 간격에 둔감하다. --method stereo|median 으로 강제 가능)
+  5) --intrinsics <npz>: 렌즈 특성(K1 D1 K2 D2)을 그 파일 값으로 고정하고 두 카메라 자세만 계산 (2026-11-30)
+     보드를 모두 바닥에 평평하게 놓고 찍으면(기울기 없음) 초점거리와 거리를 구분하지 못해 렌즈 특성이 엉뚱하게 나온다
+     (11/30: 초점거리 72px ← 정상 약 604px). 렌즈는 카메라를 옮겨도 그대로이므로 기존 보정 값을 쓴다. 좌우 위치 기준(L ← K1, R ← K2)
   4) 쌍별 보드 중심 거리(보드 자세 PnP / 스테레오 코너 시차)를 출력·report 에 저장 → 줄자 실측과 대조
 결과: stereo_calib.npz (K1 D1 K2 D2 R1 R2 P1 P2 Q size — stereo.py measure / stereo_pair.py --calib 형식), *_report.json, *_rectified.jpg
 """
@@ -78,6 +81,25 @@ def rect_dy(L, R, K1, D1, K2, D2, size, Rs, T):
     return dys, disps, (R1, R2, P1, P2, Q)
 
 
+def fixed_intrinsics(path, objp, L, R, size):
+    """npz 의 렌즈 특성으로 고정. 뷰마다 보드 자세는 solvePnP. 반환은 calibrateCamera 두 번과 같은 모양"""
+    z = np.load(path)
+    zs = tuple(int(v) for v in z["size"])
+    if zs != tuple(size):
+        raise SystemExit("--intrinsics 의 해상도 %s 가 사진 해상도 %s 와 다릅니다 (--width 를 맞추세요)" % (zs, tuple(size)))
+    out = []
+    for K, D, pts in ((z["K1"], z["D1"], L), (z["K2"], z["D2"], R)):
+        rvs, tvs, err = [], [], []
+        for c in pts:
+            ok, rv, tv = cv2.solvePnP(objp, c, K, D, flags=cv2.SOLVEPNP_ITERATIVE)
+            rvs.append(rv); tvs.append(tv)
+            pr = cv2.projectPoints(objp, rv, tv, K, D)[0]
+            err.append(np.mean(np.sum((pr - c) ** 2, axis=2)))
+        out += [float(np.sqrt(np.mean(err))), K.copy(), D.copy(), rvs, tvs]
+    print("렌즈 특성 고정     : %s (왼쪽 fx %.1f / 오른쪽 fx %.1f)" % (path, z["K1"][0, 0], z["K2"][0, 0]))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="calib")
@@ -89,6 +111,7 @@ def main():
     ap.add_argument("--max-dy", type=float, default=3.0, help="불량 쌍 기준: 평행화 뒤 코너 세로 어긋남 중앙값 px")
     ap.add_argument("--method", default="auto", choices=("auto", "stereo", "median"),
                     help="저장할 해: auto(교차검증) | stereo(stereoCalibrate) | median(쌍별 중앙값 자세)")
+    ap.add_argument("--intrinsics", help="렌즈 특성을 이 npz(K1 D1 K2 D2 size)의 값으로 고정 — 기울인 보드 사진이 없을 때")
     a = ap.parse_args()
     board = tuple(int(v) for v in a.board.lower().split("x"))
     crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 100, 1e-5)
@@ -121,8 +144,11 @@ def main():
     swapped = False
     for attempt in range(2):
         n = len(names)
-        eL, K1, D1, rvL, tvL = cv2.calibrateCamera([objp] * n, L, size, None, None)
-        eR, K2, D2, rvR, tvR = cv2.calibrateCamera([objp] * n, R, size, None, None)
+        if a.intrinsics:
+            eL, K1, D1, rvL, tvL, eR, K2, D2, rvR, tvR = fixed_intrinsics(a.intrinsics, objp, L, R, size)
+        else:
+            eL, K1, D1, rvL, tvL = cv2.calibrateCamera([objp] * n, L, size, None, None)
+            eR, K2, D2, rvR, tvR = cv2.calibrateCamera([objp] * n, R, size, None, None)
         rels = rel_poses(rvL, tvL, rvR, tvR)
         Rm, Tm = median_pose(rels)
         if Tm[0, 0] > 0 and attempt == 0:
@@ -178,7 +204,8 @@ def main():
     hfov = lambda f: float(np.degrees(2 * np.arctan(size[0] / 2 / f)))
     med_dy = float(np.median(dyf))
     grade = "우수" if med_dy < 0.5 else ("보통" if med_dy < 1.5 else "나쁨 → 재촬영 권장")
-    report = dict(method=method, swapped_lr=swapped, pairs_used=names_k, dropped=dropped, size=size, square_mm=a.square, board=board,
+    report = dict(method=method, intrinsics=("fixed: " + os.path.basename(a.intrinsics)) if a.intrinsics else "estimated",
+                  swapped_lr=swapped, pairs_used=names_k, dropped=dropped, size=size, square_mm=a.square, board=board,
                   stereo_rms_px=round(float(rms), 3), rect_dy_median_px=round(med_dy, 3), rect_dy_per_pair=[round(v, 2) for v in dyf],
                   disparity_per_pair=[round(v, 1) for v in dispf], err_left_px=round(float(eL), 3), err_right_px=round(float(eR), 3),
                   baseline_mm=round(baseline, 2), T_mm=[round(float(v), 2) for v in Tf.ravel()], rot_deg=round(rot_deg(Rf), 3),

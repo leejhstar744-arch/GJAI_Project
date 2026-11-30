@@ -185,3 +185,87 @@ def test_checkerboard_rejects_too_few_pairs(tmp_store, tmp_path):
     r = checkerboard.run(tmp_store, 24.2, pairs_dir=str(pairs), min_pairs=6)
     assert not r.ok and "3개" in r.reason
     assert tmp_store.current_id().endswith("_initial")
+
+
+# ── A: 체커보드 사진 ZIP (--zip) ──────────────────────────────
+from crop_monitor.calibration import zip_pairs as zpm   # noqa: E402
+
+SERIALS = {"CL": "CUBE001-C1", "CR": "CUBE001-C2"}
+
+
+def _zip(path: Path, files: dict[str, bytes]) -> Path:
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return path
+
+
+def _pairs_of(zp):
+    return [(Path(a).name, Path(b).name, m) for _, a, b, m in zp.pairs]
+
+
+def test_zip_pairs_by_camera_name(tmp_path):
+    # stereo_left = CR → L 은 CR 사진
+    z = _zip(tmp_path / "a.zip", {f"board/CL_{k:02d}.jpg": b"l" for k in (1, 2)} | {f"board/CR_{k:02d}.jpg": b"r" for k in (1, 2)})
+    zp = zpm.extract(z, tmp_path / "o", SERIALS, left="CR", right="CL")
+    assert zp.n == 2 and zp.methods["name"] == 2
+    assert {a for a, _, _ in _pairs_of(zp)} == {"CR_01.jpg", "CR_02.jpg"}
+    assert (tmp_path / "o" / "L_01.jpg").read_bytes() == b"r"
+
+
+def test_zip_pairs_by_folder_and_time_and_sidecar(tmp_path):
+    files = {"left/01.jpg": b"1", "right/01.jpg": b"2",                                 # 폴더 이름
+             "CUBE001-C2_20261129_163544_120.jpg": b"3", "CUBE001-C1_20261129_163545_010.jpg": b"4",   # 촬영 시각 0.9초 차
+             "CUBE001-C2_20261129_170000.jpg": b"5", "CUBE001-C1_20261129_170010.jpg": b"6",          # 10초 차 → 짝 아님
+             "snap/C2_x.jpg": b"7", "snap/C2_x.json": b'{"request_id": "abc123a"}',            # 사이드카
+             "snap/C1_y.jpg": b"8", "snap/C1_y.json": b'{"request_id": "abc123b"}',
+             "IMG_0001.jpg": b"9", "__MACOSX/._x.jpg": b"", "readme.txt": b""}
+    zp = zpm.extract(_zip(tmp_path / "b.zip", files), tmp_path / "o", SERIALS, left="CR", right="CL")
+    got = {(a, b): m for a, b, m in _pairs_of(zp)}
+    assert got == {("01.jpg", "01.jpg"): "name",
+                   ("CUBE001-C2_20261129_163544_120.jpg", "CUBE001-C1_20261129_163545_010.jpg"): "time",
+                   ("C2_x.jpg", "C1_y.jpg"): "sidecar"}
+    assert len(zp.unmatched) == 2 and zp.unknown == ["IMG_0001.jpg"]
+
+
+def test_checkerboard_from_zip(tmp_store, tmp_path):
+    src = tmp_path / "render"
+    _render_pairs(src, n=10)
+    from crop_monitor.registry import stereo_pair
+    left, right = stereo_pair()                                       # 합성 L = 설정의 스테레오 왼쪽 카메라
+    files = {}
+    for k, p in enumerate(sorted(src.glob("L_*.jpg")), 1):
+        files[f"체커보드/{left}_{k}.jpg"] = p.read_bytes()
+        files[f"체커보드/{right}_{k}.jpg"] = (src / ("R_" + p.name[2:])).read_bytes()
+    r = checkerboard.run(tmp_store, 24.2, "9x6", 640, zip_path=str(_zip(tmp_path / "board.zip", files)), min_pairs=6)
+    assert r.ok, r.reason + "\n" + r.log[-1500:]
+    assert "10쌍" in r.pairing and not r.report["swapped_lr"]
+    assert abs(r.report["baseline_mm"] - 33.3) < 0.7
+    assert tmp_store.meta()["input"] == "zip: board.zip"
+
+
+def test_checkerboard_zip_explains_unknown_names(tmp_store, tmp_path):
+    z = _zip(tmp_path / "bad.zip", {f"IMG_{k}.jpg": b"x" for k in range(12)})
+    r = checkerboard.run(tmp_store, 24.2, zip_path=str(z))
+    assert not r.ok and "0개" in r.reason and "CL/CR" in r.reason
+    assert tmp_store.current_id().endswith("_initial")
+
+
+# ── A: 렌즈 값 고정 · 간격 지정 (11/30) ───────────────────────
+def test_checkerboard_keep_intrinsics_and_baseline(tmp_store, tmp_path):
+    pairs = tmp_path / "pairs"
+    _render_pairs(pairs, n=10)
+    # 합성 카메라 렌즈(K f=600, 왜곡 0)를 지금 보정 값으로 넣어 둠 → 고정 계산이 같은 답을 내는지
+    c = geo.load(tmp_store.current)
+    K = np.array([[600.0, 0, 320], [0, 600.0, 240], [0, 0, 1]])
+    c.update(K1=K, K2=K, D1=np.zeros((1, 5)), D2=np.zeros((1, 5)))
+    geo.save(tmp_store.current, c)
+    r = checkerboard.run(tmp_store, 24.2, pairs_dir=str(pairs), keep_intrinsics=True)
+    assert r.ok, r.reason + "\n" + r.log[-1500:]
+    assert r.report["intrinsics"].startswith("fixed") and abs(r.report["baseline_mm"] - 33.3) < 0.5
+    r = checkerboard.run(tmp_store, 24.2, pairs_dir=str(pairs), keep_intrinsics=True, baseline_mm=40.0)
+    assert r.ok, r.reason
+    assert abs(r.report["baseline_mm"] - 40.0) < 0.1 and abs(r.report["baseline_from_photos_mm"] - 33.3) < 0.5
+    m = tmp_store.meta()
+    assert m["baseline_forced_mm"] == 40.0 and abs(m["square_effective_mm"] - 24.2 * 40 / 33.3) < 0.4
