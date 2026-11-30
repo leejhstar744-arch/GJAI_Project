@@ -56,7 +56,11 @@ def run(images: dict, spec: dict, out_dir: Path | None = None) -> tuple[dict, li
     config_path = str(resolve(spec.get("config", "config/rose/growth.yaml")))
     pipeline, warnings = _pipeline(config_path, read_key() is not None, spec.get("on_missing_key", "disable_vlm"))
 
-    result = pipeline.run(dict(images))
+    import warnings as _w
+    with _w.catch_warnings(record=True) as caught:      # presence.method: fixed 의 '표 ≠ 사진 판단' 경고를 보고서로
+        _w.simplefilter("always")
+        result = pipeline.run(dict(images))
+    presence_notes = [f"생장 단계: 식물 위치 {m.message}" for m in caught if "고정 설정은" in str(m.message)]
 
     if out_dir is not None:
         out = pipeline.cfg.get("output", {})
@@ -64,7 +68,7 @@ def run(images: dict, spec: dict, out_dir: Path | None = None) -> tuple[dict, li
 
     segments = {cam: {p.cell_id: (p.mask, p.offset) for p in f.plants} for cam, f in result.frames.items()}
     usage = getattr(pipeline.detector, "usage", None)
-    warnings = list(warnings)
+    warnings = list(warnings) + presence_notes
     holes_info = _hole_report(pipeline, images, out_dir, warnings)
     return {
         "grades": list(result.grades),

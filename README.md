@@ -14,7 +14,8 @@ preprocess ─┬─(작물 등록됨)─┬─ growth_stage ─┐  생장 단�
 
 > **2026-11-27 추가**
 > - **구멍(화분) 위치 자동 찾기**: 실행마다 사진에서 트레이 격자를 찾아 구멍 12개 위치를 정함 (트레이·카메라가 움직여도 됨)
-> - **빈 화분 판정 개선**: 채도 조건 추가 (검은 덮개 = 무채색, 흙 = 갈색) → 사진 3세트 36칸 모두 맞음
+> - **빈 화분 판정**: 채도 조건 추가 (검은 덮개 = 무채색, 흙 = 갈색) → 11/27 사진 3세트 36칸 모두 맞음.
+>   11/30 식물이 자라 사진 판단이 흔들려 **식물 위치 고정 표(`presence.method: fixed`)** 로 바꿈 — 사진 판단은 경고용
 > - **스테레오 보정 관리 (A 체커보드 재보정 + B 자동 미세 조정)**: 실행 중 세로 어긋남을 B 로 자동 보정, 이력 · 되돌리기, `calib_manager.py`
 >
 > 아래 "보정 관리", "구멍 위치 자동 찾기" 참고.
@@ -91,10 +92,11 @@ uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00 --out 
 | 잎 분류 모델 바꾸기 | `config/crops.yaml` | `disease.cls_weights` (지금 `leaf_cls_yolov8m_du.pt`) |
 | 잎 이상 VLM 켜기 · 끄기 | `config/crops.yaml` | `disease.vlm.enabled` |
 | 생장 등급을 누가 정하나 | `config/rose/growth.yaml` | `grading.detector.cls_backend` (`cascade` 지금 / `yolo` / `vlm`), `cascade_below` (0.8) |
-| 빈 화분 판정 기준 | `config/rose/growth.yaml` | `presence.dark_v_max` (110), `presence.dark_s_max` (100), `presence.empty_ratio` (0.25) — 구멍 원 안에서 명도 110 이하·채도 100 이하인 픽셀 비율의 두 카메라 평균이 이 값 이상이면 빈 칸 |
+| 빈 화분 판정 방식 | `config/rose/growth.yaml` | `presence.method` — 지금 `fixed` (아래 표대로). `dark_cover` = 사진으로 판단 |
+| 빈 화분 사진 판단 기준 | `config/rose/growth.yaml` | `presence.dark_v_max` (110), `presence.dark_s_max` (100), `presence.empty_ratio` (0.275) — 구멍 원 안에서 명도 110 이하·채도 100 이하인 픽셀 비율의 두 카메라 평균이 이 값 이상이면 빈 칸. `fixed` 일 때는 표와 다르면 보고서에 경고 |
 | 구멍 위치 자동 · 고정 | `config/rose/growth.yaml` | `holes_auto.mode` (`auto` / `fixed`), 원 크기 `radius_ratio` (0.25) |
 | 실행 중 자동 보정(B) 켜기 · 끄기 | `config/crops.yaml` | `height.autocalib.in_pipeline` |
-| 식물 있는 칸 고정 | `config/rose/growth.yaml` | `presence.method: fixed` + `layout.plants` (O / X) |
+| 식물 있는 칸 (지금 사용) | `config/rose/growth.yaml` | `layout.plants` (O / X, 지금 `XOXO / OXOX / XOXO`, R2C2 유리 용기 = X). **화분을 옮기면 고칠 것** |
 | 위험 기준 · 심각도 | `config/rules/A.yaml` | `alerts.critical_leaf_count`, `anomalies.<유형>.severity` |
 
 ### 스테레오 좌우 주의
@@ -196,6 +198,15 @@ uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 
 - 보정: 그때 좌우(CR = 왼쪽)로는 시차가 음수, 바꾸면 세로 어긋남 36px → **좌우가 바뀌었고 카메라도 크게 움직임**.
   `calib_manager.py check` 가 이것을 "좌우 바뀜" 으로 알려 줬고, 11/30 체커보드 재보정(A)으로 해결 (위 "2026-11-30 실제 체커보드 A").
 
+### 2026-11-30 API 사진으로 확인한 것 — 빈 화분 판정을 고정 표로
+- 몇 분 간격 실행 3번에서 식물 수가 6 · 3 · 4 로 흔들림. 식물이 크게 자라 흙이 넓게 보이는 식물 칸
+  (R1C4 0.51~0.57, R2C1 0.26~0.44, R3C2 0.33~0.34)이 잎에 덮인 빈 칸(R2C4 0.37~0.43)보다 어둡게 나옴.
+- 명도 · 채도 · 원 반지름 · 기준을 모두 바꿔 봐도 사진 5세트 58칸 중 최소 5칸 틀림 → 기준값만으로는 못 맞춤.
+  `empty_ratio` 는 0.25 → 0.275 (예전 36칸 그대로, 11/30 은 7칸 → 5칸 틀림).
+- 그래서 `presence.method: fixed` 로 `layout.plants` 표를 그대로 씀. 사진 판단은 계속 계산해 표와 다르면
+  보고서 "처리 경고" 에 `생장 단계: 식물 위치 R1C4: 고정 설정은 식물, 사진 판단은 빈 구멍 (점수 0.51)` 처럼 남김.
+  11/30 사진 2쌍 모두 식물 6칸(R1C2, R1C4, R2C1, R2C3, R3C2, R3C4)으로 맞음. R2C2(유리 용기)는 매번 경고가 나옴.
+
 ## 작물 추가 (작물 N)
 
 1. `src/crop_monitor/modules/<모듈>/adapter.py` 작성 — `run(images, spec, out_dir) -> (결과, 경고)` (장미 어댑터와 같은 출력 형식)
@@ -207,6 +218,6 @@ uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 
 ## 테스트
 
 ```powershell
-uv run pytest                  # 전체 38개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest                  # 전체 39개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
 uv run pytest -m "not slow"    # 빠른 테스트만
 ```

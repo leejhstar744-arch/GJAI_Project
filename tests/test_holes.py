@@ -67,11 +67,12 @@ PLANTS = {
 
 @pytest.mark.parametrize("name", list(PLANTS))
 def test_presence_with_auto_holes(cfg, finder, name):
-    """빈 화분 판정 (설정 presence + 자동 구멍 위치): 흙이 많이 보이는 식물 칸도 식물로 봐야 함."""
+    """사진으로 하는 빈 화분 판정 (설정 presence 값 + 자동 구멍 위치): 흙이 많이 보이는 식물 칸도 식물로 봐야 함.
+    method 가 fixed 여도 사진 판단(경고용)은 같은 값으로 하므로 dark_cover 로 확인."""
     from crop_monitor.modules.rose_growth.rose_pipeline.presence import build_presence
 
     cl, cr, plants = PLANTS[name]
-    det = build_presence(cfg["presence"], cfg["layout"])
+    det = build_presence({**cfg["presence"], "method": "dark_cover"}, cfg["layout"])
     scores = {}
     for cam, f in (("CL", cl), ("CR", cr)):
         img = read_image(f"data/samples/{f}.jpg")
@@ -80,6 +81,21 @@ def test_presence_with_auto_holes(cfg, finder, name):
             scores.setdefault(cid, []).append(det.score(img, h))
     got = {cid for cid, s in scores.items() if det.is_present(cid, s)}
     assert got == plants, {cid: [round(v, 2) for v in s] for cid, s in scores.items()}
+
+
+def test_fixed_presence_uses_table_and_warns(cfg):
+    """presence.method: fixed → layout.plants 표대로, 사진 판단이 다르면 경고."""
+    import warnings
+
+    from crop_monitor.modules.rose_growth.rose_pipeline.presence import build_presence
+
+    layout = {"rows": 1, "cols": 2, "coverage": [["CL", "CL"]], "plants": [["O", "X"]]}
+    det = build_presence({**cfg["presence"], "method": "fixed"}, layout)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        assert det.is_present("R1C1", [0.9]) is True        # 사진은 빈 칸 → 표대로 식물 + 경고
+        assert det.is_present("R1C2", [0.9]) is False       # 표와 같음 → 경고 없음
+    assert len(w) == 1 and "R1C1" in str(w[0].message)
 
 
 def test_pipeline_uses_auto_holes_and_falls_back(cfg):
