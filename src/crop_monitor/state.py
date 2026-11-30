@@ -15,6 +15,7 @@ class PipelineState(TypedDict, total=False):
     crop_id: str
     images: dict[str, str]          # {카메라: 이미지 경로}  예: {"CL": ".../CL.jpg", "CR": ".../CR.jpg"}
     out_dir: str | None             # 지정하면 모듈별 시각화 결과 저장
+    height_enabled: bool | None     # 높이 모듈 켜기/끄기. None(생략) = config/crops.yaml 의 height.enabled
 
     # ── 전처리 ──
     frames: dict[str, np.ndarray]   # {카메라: BGR 원본 이미지}
@@ -23,6 +24,7 @@ class PipelineState(TypedDict, total=False):
     growth: dict[str, Any] | None   # modules/<growth module>/adapter.py
     disease: dict[str, Any] | None  # modules/<disease module>/adapter.py
     height: HeightResult | None     # modules/height/height.py
+    height_off: bool                # 높이 모듈을 꺼서 건너뜀 (실패와 구분)
 
     # ── 병합 결과 ──
     crop_data: dict[str, Any]

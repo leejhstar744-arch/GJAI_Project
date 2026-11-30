@@ -170,6 +170,7 @@ def merge_results(state: PipelineState) -> PipelineState:
     return {"crop_data": dict(
         crop_id=crop.crop_id, crop_name=crop.name, status=overall,
         modules=dict(growth=growth is not None, disease=disease is not None, height=hres is not None),
+        modules_off=["height"] if state.get("height_off") else [],
         growth_table=(growth or {}).get("table"),
         height_info=hres.info if hres is not None else None,
         disease_info=dict(cls_model=disease["cls_model"], vlm=disease["vlm"],

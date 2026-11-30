@@ -74,6 +74,15 @@ uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00 --out 
 
 받은 사진은 결과 폴더(`--out` 이 없으면 `out/api_inputs/<시각>/`)에 `input_CL.jpg`, `input_CR.jpg`, `input_api.json`(쌍 번호 · 촬영 시각)으로 남습니다. `--from-api` 와 `--CL/--CR` 는 함께 쓸 수 없고, `--since` 는 `--from-api` 와만 씁니다. 최근 3일 안에서 가장 새 쌍을 씁니다.
 
+### 높이 모듈 켜기 · 끄기
+`config/crops.yaml` 의 `height.enabled: false` 면 높이 모듈을 건너뜁니다 (높이 계산 · 보정 파일 확인 · 자동 미세 조정 B 모두 안 함).
+칸별 높이는 "-", 높이 범위 판정은 하지 않고, 보고서 "실행 모듈" 에 `높이 끔` 으로 나옵니다 (실패는 `높이 X`).
+설정을 바꾸지 않고 이번 실행만 바꾸려면 `--no-height` / `--height`:
+
+```powershell
+uv run python scripts/run.py --crop A --from-api --no-height --out out/run
+```
+
 ## 설정 파일
 
 | 파일 | 내용 |
@@ -95,6 +104,7 @@ uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00 --out 
 | 빈 화분 판정 방식 | `config/rose/growth.yaml` | `presence.method` — 지금 `fixed` (아래 표대로). `dark_cover` = 사진으로 판단 |
 | 빈 화분 사진 판단 기준 | `config/rose/growth.yaml` | `presence.dark_v_max` (110), `presence.dark_s_max` (100), `presence.empty_ratio` (0.275) — 구멍 원 안에서 명도 110 이하·채도 100 이하인 픽셀 비율의 두 카메라 평균이 이 값 이상이면 빈 칸. `fixed` 일 때는 표와 다르면 보고서에 경고 |
 | 구멍 위치 자동 · 고정 | `config/rose/growth.yaml` | `holes_auto.mode` (`auto` / `fixed`), 원 크기 `radius_ratio` (0.25) |
+| 높이 모듈 켜기 · 끄기 | `config/crops.yaml` | `height.enabled` (true / false), 이번 실행만: `run.py --no-height` / `--height` |
 | 실행 중 자동 보정(B) 켜기 · 끄기 | `config/crops.yaml` | `height.autocalib.in_pipeline` |
 | 식물 있는 칸 (지금 사용) | `config/rose/growth.yaml` | `layout.plants` (O / X, 지금 `XOXO / OXOX / XOXO`, R2C2 유리 용기 = X). **화분을 옮기면 고칠 것** |
 | 위험 기준 · 심각도 | `config/rules/A.yaml` | `alerts.critical_leaf_count`, `anomalies.<유형>.severity` |
@@ -218,6 +228,6 @@ uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 
 ## 테스트
 
 ```powershell
-uv run pytest                  # 전체 39개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest                  # 전체 40개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
 uv run pytest -m "not slow"    # 빠른 테스트만
 ```

@@ -40,8 +40,8 @@ def make_report(state: PipelineState) -> PipelineState:
         "",
         f"- 종합 상태: **{STATUS_LABEL.get(d['status'], d['status'])}**",
         f"- 식물 수: {sum(1 for c in d['cells'] if c['present'])} / 칸 {len(d['cells'])}",
-        "- 실행 모듈: " + ", ".join(f"{n} {'O' if ok else 'X'}" for n, ok in
-                                     (("생장 단계", m["growth"]), ("이상 상태", m["disease"]), ("높이", m["height"]))),
+        "- 실행 모듈: " + ", ".join(f"{n} {'끔' if k in d.get('modules_off', []) else 'O' if m[k] else 'X'}" for n, k in
+                                     (("생장 단계", "growth"), ("이상 상태", "disease"), ("높이", "height"))),
     ]
     if d["height_info"]:
         hi = d["height_info"]

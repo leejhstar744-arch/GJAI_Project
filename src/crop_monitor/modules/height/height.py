@@ -24,6 +24,7 @@ from . import stereo_pair as sp
 @dataclass
 class HeightConfig:
     calib: Path | None              # stereo_calib.npz. None/없음 → 근사 모드 (y-align + 화각·간격 추정)
+    enabled: bool = True            # False → 파이프라인에서 높이 모듈을 건너뜀 (run.py --no-height / --height 로 한 번만 바꿀 수 있음)
     mode: str = "auto"              # auto | y-align | none (stereo_pair --mode)
     disp_offset: float = 0.0        # 시차 보정값 px. 캘리브레이션 모드 최신값(v4) = 0, 근사 모드 v3 = 4.1
     block: int = 5

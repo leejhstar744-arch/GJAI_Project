@@ -5,6 +5,7 @@
   uv run python scripts/run.py --crop A --CL ... --CR ... --out out/run1   # 시각화·JSON·보고서 저장
   uv run python scripts/run.py --crop A --from-api --out out/run           # 카메라 API 의 최신 동시 촬영 쌍
   uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00
+  uv run python scripts/run.py --crop A --from-api --no-height             # 이번만 높이 모듈 끄기 (기본은 height.enabled)
 
 카메라 이름은 생장 단계 모듈(config/rose/holes.yaml)과 같음. 스테레오 좌우는 config/crops.yaml 의 cameras 에서 정함
 --from-api 는 config/crops.yaml 의 camera_api(서버 주소, 큐브, 카메라 SN ↔ CL/CR)를 쓰고,
@@ -72,6 +73,10 @@ def main() -> None:
                     help="카메라 API 에서 최신 동시 촬영 사진 쌍을 받아 사용 (config/crops.yaml 의 camera_api)")
     ap.add_argument("--since", default="", help="--from-api 일 때 이 시각 이후 사진만 (예 2026-11-29T10:00)")
     ap.add_argument("--out", type=Path, help="결과 폴더 (생략하면 저장 안 함)")
+    hg = ap.add_mutually_exclusive_group()
+    hg.add_argument("--no-height", dest="height", action="store_false", default=None,
+                    help="이번 실행만 높이 모듈 끄기 (기본: config/crops.yaml 의 height.enabled)")
+    hg.add_argument("--height", dest="height", action="store_true", help="이번 실행만 높이 모듈 켜기")
     args = ap.parse_args()
 
     if args.from_api and (args.CL or args.CR):
@@ -96,6 +101,7 @@ def main() -> None:
         "crop_id": args.crop,
         "images": images,
         "out_dir": str(out) if out else None,
+        "height_enabled": args.height,
     })
     print(result["report"])
 

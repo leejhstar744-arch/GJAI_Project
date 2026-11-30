@@ -60,6 +60,9 @@ def _try_autocalib(left_img, right_img, cfg) -> tuple[bool, list[str]]:
 
 def height(state: PipelineState) -> PipelineState:
     cfg = height_config()
+    enabled = state.get("height_enabled")
+    if not (cfg.enabled if enabled is None else enabled):
+        return {"height": None, "height_off": True}   # 계산 · 보정 확인 · 자동 보정(B) 모두 건너뜀
     left, right = stereo_pair()
     warnings = []
     if not (cfg.calib and cfg.calib.exists()):

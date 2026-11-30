@@ -121,3 +121,28 @@ def test_merge_counts_anomalies_per_camera_max():
     c = merge_results(s)["crop_data"]["cells"][0]
     assert len(c["leaves"]["anomalies"]) == 3
     assert c["status"] == "warning" and not c["issues"]
+
+
+def test_height_switch(monkeypatch):
+    """height.enabled: false 또는 state height_enabled=False → 높이 노드가 계산 없이 끝나고 보고서에 '높이 끔'."""
+    import dataclasses
+
+    from crop_monitor.nodes import modules
+    from crop_monitor.nodes.report import make_report
+    from crop_monitor.registry import height_config
+
+    def boom(*a, **k):
+        raise AssertionError("높이를 계산하면 안 됨")
+
+    monkeypatch.setattr(modules.height_mod, "compute", boom)
+    off = dataclasses.replace(height_config(), enabled=False)
+    monkeypatch.setattr(modules, "height_config", lambda: off)
+    assert modules.height({"frames": {}}) == {"height": None, "height_off": True}
+    monkeypatch.setattr(modules, "height_config", lambda: dataclasses.replace(off, enabled=True))
+    assert modules.height({"frames": {}, "height_enabled": False})["height_off"] is True   # 실행 옵션이 설정보다 우선
+
+    state = _fake_state(1)
+    state.update(height=None, height_off=True)
+    d = merge_results(state)["crop_data"]
+    assert d["modules_off"] == ["height"] and d["cells"][0]["height"] is None
+    assert "높이 끔" in make_report({**state, "crop_data": d, "warnings": []})["report"]
