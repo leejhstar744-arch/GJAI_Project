@@ -59,7 +59,7 @@ class HoleFinder:
                  work_width: int = 320, pitch_range=(0.15, 0.26), aspect_range=(0.92, 1.08),
                  max_rotation_deg: float = 10.0, min_score: float = 1.4, saturation_ignore: int = 85,
                  coarse_search: bool = True, aspect_weight: float = 0.5,
-                 pitch_prior_weight: float = 3.0, **_):
+                 pitch_prior_weight: float = 3.0, off_image_dark: bool = True, **_):
         self.rows, self.cols = int(rows), int(cols)
         self.margin, self.band = float(margin), float(band)
         self.work_width = int(work_width)
@@ -71,6 +71,7 @@ class HoleFinder:
         self.coarse_search = bool(coarse_search)
         self.aspect_weight = float(aspect_weight)
         self.pitch_prior_weight = float(pitch_prior_weight)
+        self.off_image_dark = bool(off_image_dark)
 
     # ── 격자 기하 ─────────────────────────────────────────────
     def _grid(self, p):
@@ -130,7 +131,14 @@ class HoleFinder:
         off = max(cv2.contourArea(inner_poly) - cnt[1].sum(), 0.0)
         inner_score = cnt[1, 1] / (n_val[1] + off)
         # 바깥 띠: 변마다 밝은 비율 → 평균 (보이는 픽셀이 너무 적은 변은 빼고)
-        sides = [cnt[k, 2] / n_val[k] for k in range(2, 6) if n_val[k] >= 10]
+        # off_image_dark: 사진 밖으로 나간 띠 부분은 '밝지 않음'으로 셈 — 빼 버리면 격자를 사진 가장자리 밖으로 밀어
+        # 나쁜 변을 피하는 쪽이 유리해짐 (12/1 CL: 0.6칸 왼쪽으로 밀림. 단 12/1 CR 은 이 방식이 오히려 나쁨 → find_holes.py --vlm)
+        if self.off_image_dark:
+            quads = self._side_quads(p)
+            off_s = [max(cv2.contourArea(quads[k - 2].astype(np.float32)) - cnt[k].sum(), 0.0) for k in range(2, 6)]
+            sides = [cnt[k, 2] / (n_val[k] + off_s[k - 2]) for k in range(2, 6) if n_val[k] + off_s[k - 2] >= 10]
+        else:
+            sides = [cnt[k, 2] / n_val[k] for k in range(2, 6) if n_val[k] >= 10]
         if len(sides) < 2:
             return -1.0
         # 화분 간격은 가로·세로가 거의 같음 → 1 에서 벗어날수록 조금씩 깎음

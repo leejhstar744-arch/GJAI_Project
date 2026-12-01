@@ -89,7 +89,7 @@ uv run python scripts/run.py --crop A --from-api --no-height --out out/run
 |---|---|
 | `config/crops.yaml` | 카메라 이름·스테레오 좌우, 높이 모듈 설정, 보정 관리(`height.autocalib`), 카메라 API(`camera_api`), 작물 레지스트리 |
 | `config/rules/A.yaml` | 장미 등급 라벨·정상 높이 범위, 잎 이상 유형별 심각도, 경고 기준, VLM 판정 반영 (`vlm_apply`) |
-| `config/rose/growth.yaml`, `holes.yaml` | 생장 단계 원본 설정 (트레이 배치, 구멍 자동 찾기 `holes_auto`, 빈 화분 판정, 검출·등급·Claude 검수). `holes.yaml` 은 고정 구멍 좌표 (자동 찾기 실패 때 사용) |
+| `config/rose/growth.yaml`, `holes_CL.yaml`, `holes_CR.yaml` | 생장 단계 원본 설정 (트레이 배치, 구멍 자동 찾기 `holes_auto`, 빈 화분 판정, 검출·등급·Claude 검수). `holes_<카메라>.yaml` 은 카메라별 저장된 구멍 좌표 (자동 찾기 실패 때 사용, 출발점 · 간격 기준). 12/1 에 `holes.yaml` 한 파일에서 나눔 |
 | `config/rose/disease.json` | 잎 이상 원본 설정 (잎 탐지·분류 임계값) |
 | `config/stereo/stereo_calib.npz` | 지금 쓰는 스테레오 보정. 2026-11-30 실제 체커보드 21쌍으로 재보정 (간격 36.5mm, 줄자 58cm 기준). 처음 보정은 2026-11-11 체커보드 33쌍 (간격 33.3mm) |
 | `config/stereo/history/` | 보정 이력 (`current.json` = 지금 버전). 지금은 11/30 A `20261130T130852_A`. 40mm 로 맞춘 `20261130T114817_A`, 11/27 B, 처음 보정도 남아 있어 `calib_manager.py rollback --to <ID>` 로 되돌릴 수 있음 |
@@ -103,7 +103,8 @@ uv run python scripts/run.py --crop A --from-api --no-height --out out/run
 | 생장 등급을 누가 정하나 | `config/rose/growth.yaml` | `grading.detector.cls_backend` (`cascade` 지금 / `yolo` / `vlm`), `cascade_below` (0.8) |
 | 빈 화분 판정 방식 | `config/rose/growth.yaml` | `presence.method` — 지금 `fixed` (아래 표대로). `dark_cover` = 사진으로 판단 |
 | 빈 화분 사진 판단 기준 | `config/rose/growth.yaml` | `presence.dark_v_max` (110), `presence.dark_s_max` (100), `presence.empty_ratio` (0.275) — 구멍 원 안에서 명도 110 이하·채도 100 이하인 픽셀 비율의 두 카메라 평균이 이 값 이상이면 빈 칸. `fixed` 일 때는 표와 다르면 보고서에 경고 |
-| 구멍 위치 자동 · 고정 | `config/rose/growth.yaml` | `holes_auto.mode` (`auto` / `fixed`), 원 크기 `radius_ratio` (0.25) |
+| 구멍 위치 자동 · 고정 | `config/rose/growth.yaml` | `holes_auto.mode` (지금 `fixed` = 저장된 위치 그대로 / `auto` = 실행마다 밝기로 찾음), 통과 기준 `holes_auto.min_score` (1.25), 사진 밖 띠 `holes_auto.off_image_dark` (true), 원 크기 `radius_ratio` (0.25) |
+| 구멍 위치 Claude 로 다듬기 (점검용) | `config/rose/growth.yaml` | `holes_vlm` (model, effort), 실행: `find_holes.py --vlm [--write]` |
 | 높이 모듈 켜기 · 끄기 | `config/crops.yaml` | `height.enabled` (true / false), 이번 실행만: `run.py --no-height` / `--height` |
 | 실행 중 자동 보정(B) 켜기 · 끄기 | `config/crops.yaml` | `height.autocalib.in_pipeline` |
 | 식물 있는 칸 (지금 사용) | `config/rose/growth.yaml` | `layout.plants` (O / X, 지금 `XOXO / OXOX / XOXO`, R2C2 유리 용기 = X). **화분을 옮기면 고칠 것** |
@@ -184,6 +185,11 @@ uv run python scripts/height/calib_manager.py rollback
 트레이 직사각형 + 3×4 격자를 사진에 통째로 맞춥니다: 트레이 안은 어둡고, 바깥 띠는 밝은(은색 반사판) 쪽으로.
 잎·꽃·전선(채도 높은 픽셀)은 점수에서 빼므로 화분이 잎에 가려도 찾습니다. 설정은 `config/rose/growth.yaml` 의 `holes_auto`.
 
+- 구멍 위치 파일은 카메라마다 하나: `growth.yaml` 의 `holes_file: {CL: config/rose/holes_CL.yaml, CR: config/rose/holes_CR.yaml}` (12/1 에 `holes.yaml` 에서 나눔, 값은 11/11 배치 그대로).
+  예전처럼 `holes_file: config/rose/holes.yaml` 한 파일(`{CL: .., CR: ..}`)도 됩니다. 아래의 `holes.yaml` = 이 카메라별 파일.
+- **지금은 `mode: fixed`** (12/1): 실행마다 찾지 않고 `holes_CL.yaml` / `holes_CR.yaml` 을 그대로 씁니다. 이 두 파일은 12/1 `find_holes.py --vlm` 결과
+  (`out/holes/20261201_144648`, 실제 화분과 평균 16~17px). 트레이 · 카메라를 옮기면 `--from-api --vlm` 으로 다시 정해 저장하세요.
+  fixed 에서는 '트레이·카메라 이동' 경고와 `growth/holes_<카메라>.jpg` 가 나오지 않으니, 옮긴 뒤에는 `growth/<시각>/vis_<카메라>.jpg` 의 칸 원을 확인하세요.
 - `mode: auto` 이면 실행마다 찾아서 쓰고, 실패하면 `holes.yaml` 로 대신하며 보고서에 경고합니다.
 - `holes.yaml` 과 간격의 25% 넘게 다르면 "트레이·카메라가 움직였음" 경고 (자동 위치는 계속 사용).
 - 확인 그림: `out/run/<시각>/growth/holes_<카메라>.jpg` (빨강 = 트레이 테두리, 청록 = 구멍).
@@ -192,10 +198,31 @@ uv run python scripts/height/calib_manager.py rollback
   (CL2/CR2 에서 가로 간격 5% 작음 → 4열 원이 화분 왼쪽으로 빠짐). 그래서 `holes.yaml` 간격과 다를수록 점수를 깎습니다
   (`pitch_prior_weight: 3.0`, 세로/가로 비 1 에서 벗어남은 `aspect_weight: 0.5`).
   **카메라 높이를 바꾸면** 간격 자체가 바뀌므로 `pitch_prior_weight: 0` 으로 `find_holes.py --write` 를 실행해 `holes.yaml` 을 새로 만든 뒤 3.0 으로 되돌리세요.
+- 사진 밖으로 나간 띠: 바깥 띠가 사진 밖으로 나가면 그 부분을 '밝지 않음'으로 셉니다 (`off_image_dark: true`, 12/1).
+  예전처럼 빼고 세면 격자를 사진 가장자리 밖으로 밀어 나쁜 변(전선 · 팬 앞)을 피하는 쪽이 점수가 높아져, 12/1 CL 이
+  0.6칸 왼쪽으로 밀렸습니다 (R1C1 이 트레이 밖 투명 컵 위). 점수가 조금씩 낮아져 통과 기준 `min_score` 를 1.4 → 1.25 로.
+- **한계 (12/1)**: 잎이 무성하고 투명 컵 · 유리 용기 · 페트병이 놓인 트레이는 "안은 어둡고 바깥은 밝다" 가 맞지 않아,
+  맞는 위치의 점수가 틀린 위치보다 낮게 나옵니다. 12/1 CL3/CR3 실제 화분 중심과의 평균 거리(화분 간격 약 260px):
+
+  | | `off_image_dark: false` (예전) | `true` (지금) | `find_holes.py --vlm` |
+  |---|---|---|---|
+  | CL | 155px (0.6칸) | 51px | 16px |
+  | CR | 37px | 104px (0.4칸) | 17px |
+
+  `off_image_dark` 는 CL 을 고치지만 CR 은 오히려 나빠집니다 (처음에 'CR 도 바로잡음' 이라고 했던 것은 잘못 본 것).
+  이런 트레이는 **`--vlm` 으로 위치를 정해 저장하고 `holes_auto.mode: fixed`** 로 쓰는 것을 권합니다.
+- `--vlm` (Claude 로 다듬기, `rose_pipeline/hole_vlm.py`): 밝기로 찾은 격자(실패하면 저장된 위치)에서 출발해 후보 격자 9개씩
+  3단계(이동 · 간격 → 좌우 · 위아래 → 미세)로 그림을 보여 주고 가장 잘 맞는 번호를 고르게 합니다. 좌표는 코드가 만들고 Claude 는 고르기만.
+  카메라마다 요청 3번 (12/1 CL3/CR3: 6번에 입력 약 5.3만 토큰). 파이프라인 실행 때는 쓰지 않는 점검용입니다.
+  결과: `out/holes/<시각>/holes_<카메라>_vlm.jpg`(확인 그림), `vlm_<카메라>/`(후보 그림, 고른 것은 `_pick`), `vlm_<카메라>.json`(단계별 답 · 위치).
+  설정은 `growth.yaml` 의 `holes_vlm` (model, effort medium). 확인용 샘플 `data/samples/CL3.jpg`, `CR3.jpg`.
 
 ```powershell
 uv run python scripts/rose_growth/find_holes.py --CL data/samples/CL1.jpg --CR data/samples/CR1.jpg
-uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # holes.yaml 갱신 (이전 파일 백업)
+uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 성공한 카메라 파일만 갱신 (이전 파일 백업)
+uv run python scripts/rose_growth/find_holes.py --CL data/samples/CL3.jpg --write   # holes_CL.yaml 만 갱신
+uv run python scripts/rose_growth/find_holes.py --from-api --vlm               # Claude 로 다듬기 → 확인 그림 보기 (요금 발생)
+uv run python scripts/rose_growth/find_holes.py --from-api --vlm --write       # 다듬은 위치로 저장 (이전 파일 .bak)
 ```
 
 ### 2026-11-27 사진(CL1, CR1)로 확인한 것
@@ -228,6 +255,6 @@ uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 
 ## 테스트
 
 ```powershell
-uv run pytest                  # 전체 40개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest                  # 전체 45개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
 uv run pytest -m "not slow"    # 빠른 테스트만
 ```

@@ -109,7 +109,7 @@ def test_maintain_saves_new_version(tmp_store, calib, cube):
     """틀어진 보정을 넣고 maintain → B 성공 → 새 버전 저장·교체 → 이력에 parent 연결."""
     R, T = rf.rotate_right(calib, wx=np.radians(0.6), wz=np.radians(-0.5))
     bad_id = tmp_store.save(geo.rectify(calib, R, T), dict(source="test", note="일부러 틀어지게"))
-    hc = dataclasses.replace(height_config(), calib=tmp_store.current)
+    hc = dataclasses.replace(height_config(), calib=tmp_store.current, enabled=True)   # 설정에서 높이를 꺼 둬도 시험
     cfg = manager.AutoCalibConfig(history_dir=str(tmp_store.dir))
     r = manager.maintain([cube], hc, cfg)
     assert r.action == "refined", r.message
@@ -124,7 +124,7 @@ def test_pipeline_height_node_autocalibrates(tmp_store, calib, cube, monkeypatch
 
     R, T = rf.rotate_right(calib, wx=np.radians(0.6), wz=np.radians(-0.5))
     tmp_store.save(geo.rectify(calib, R, T), dict(source="test"))
-    hc = dataclasses.replace(height_config(), calib=tmp_store.current)
+    hc = dataclasses.replace(height_config(), calib=tmp_store.current, enabled=True)   # 설정에서 높이를 꺼 둬도 시험
     monkeypatch.setattr(modules, "height_config", lambda: hc)
     monkeypatch.setattr(modules, "stereo_pair", lambda: ("L", "R"))
     monkeypatch.setattr(manager, "load_config",

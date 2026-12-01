@@ -7,7 +7,7 @@
   uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00
   uv run python scripts/run.py --crop A --from-api --no-height             # 이번만 높이 모듈 끄기 (기본은 height.enabled)
 
-카메라 이름은 생장 단계 모듈(config/rose/holes.yaml)과 같음. 스테레오 좌우는 config/crops.yaml 의 cameras 에서 정함
+카메라 이름은 생장 단계 모듈(config/rose/growth.yaml 의 holes_file)과 같음. 스테레오 좌우는 config/crops.yaml 의 cameras 에서 정함
 --from-api 는 config/crops.yaml 의 camera_api(서버 주소, 큐브, 카메라 SN ↔ CL/CR)를 쓰고,
 받은 사진은 결과 폴더(--out 이 없으면 out/api_inputs/)에 input_CL.jpg / input_CR.jpg 로 남김
 """

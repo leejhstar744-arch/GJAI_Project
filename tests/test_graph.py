@@ -15,7 +15,7 @@ def test_unknown_crop():
 
 @pytest.mark.slow
 def test_rose_samples_end_to_end():
-    out = build_graph().invoke({"crop_id": "A", "images": IMAGES})
+    out = build_graph().invoke({"crop_id": "A", "images": IMAGES, "height_enabled": True})   # 설정에서 높이를 꺼 둬도 시험
     d = out["crop_data"]
     assert d["modules"] == {"growth": True, "disease": True, "height": True}
     present = [c for c in d["cells"] if c["present"]]

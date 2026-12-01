@@ -1,6 +1,6 @@
 """장미 생장 단계 모듈 어댑터 (helpai-Rose_Growth / rose_pipeline).
 
-입력 : {카메라 이름: BGR 이미지}  (CL, CR — holes.yaml 의 카메라 이름과 같아야 함)
+입력 : {카메라 이름: BGR 이미지}  (CL, CR — growth.yaml holes_file 의 카메라 이름과 같아야 함)
 출력 : {
     "grades":   [낮은 → 높은 등급],
     "cells":    [CellResult.to_dict() ...]   칸(R행C열)별 식물 유무·최종 등급·봉오리,
@@ -91,10 +91,10 @@ def _hole_report(pipeline, images: dict, out_dir: Path | None, warnings: list) -
     for cam, f in fits.items():
         info[cam] = {k: f.get(k) for k in ("used", "ok", "score", "shift_ratio", "reason", "holes")}
         if not f.get("ok"):
-            warnings.append(f"구멍 자동 찾기 실패({cam}): {f.get('reason')} → holes.yaml 위치 사용")
+            warnings.append(f"구멍 자동 찾기 실패({cam}): {f.get('reason')} → 저장된 구멍 위치(holes_{cam}.yaml) 사용")
         elif f.get("shift_ratio") is not None and f["shift_ratio"] > warn_shift:
-            warnings.append(f"구멍 위치({cam})가 holes.yaml 과 간격의 {f['shift_ratio']:.2f}배 다름 → 트레이·카메라가 "
-                            f"움직였음. 자동 위치 사용 중 (holes.yaml 갱신: scripts/rose_growth/find_holes.py --write)")
+            warnings.append(f"구멍 위치({cam})가 holes_{cam}.yaml 과 간격의 {f['shift_ratio']:.2f}배 다름 → 트레이·카메라가 "
+                            f"움직였음. 자동 위치 사용 중 (갱신: scripts/rose_growth/find_holes.py --{cam} <사진> --write)")
         if out_dir is not None and f.get("fit") is not None:
             import cv2
 

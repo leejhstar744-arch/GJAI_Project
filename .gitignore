@@ -10,3 +10,6 @@ out/
 # API 키
 secrets/*
 !secrets/README.md
+
+# find_holes.py --write 가 만드는 구멍 위치 백업
+config/rose/*.bak
