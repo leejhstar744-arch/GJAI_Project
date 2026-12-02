@@ -47,7 +47,7 @@ preprocess ─┬─(작물 등록됨)─┬─ growth_stage ─┐  생장 단�
 
 ```powershell
 uv sync
-uv sync --extra ui      # 보정 스튜디오(Streamlit)까지
+uv sync --extra web     # 보정 스튜디오(React 화면 + FastAPI 서버)까지. 화면 빌드에 Node.js LTS 필요
 ```
 
 ## API 키 (Claude)
@@ -247,31 +247,43 @@ uv run python scripts/rose_growth/find_holes.py --from-api --vlm --write       #
 
 ## 보정 스튜디오 (구멍 위치 · 식물 위치 표 · 높이 모듈 · 높이 보정 A)
 
-사진 위에서 구멍 원을 끌어 옮기고, 칸마다 식물 O/X 를 바꿔 저장하는 화면입니다. 높이 모듈 켜기 · 끄기도 여기서 저장할 수 있습니다 (Streamlit, 이 PC 에서만 열림).
+사진 위에서 구멍 원을 끌어 옮기고, 칸마다 식물 O/X 를 바꿔 저장하는 화면입니다. 높이 모듈 켜기 · 끄기와 높이 보정 A(체커보드)도 여기서 합니다.
+화면은 React(`web/`), 서버는 FastAPI(`src/crop_monitor/web/`) — 명령 하나로 둘 다 켜집니다.
 
 ```powershell
-uv run --extra ui streamlit run scripts/ui/calib_studio.py      # 브라우저 http://localhost:8501
+uv run --extra web crop-studio --open                                    # 브라우저 http://localhost:8000
+uv run --extra web crop-studio --sandbox out/studio_sandbox --open       # 연습 모드 (설정 복사본에 저장, 실제 설정은 그대로)
 ```
+
+- 처음 실행하거나 `web/` 화면 코드가 바뀌었으면 시작 전에 화면을 자동으로 빌드합니다 (`npm ci` 처음 한 번 + `npm run build`, Node.js LTS 필요).
+  `--build always` = 항상 다시 빌드, `--build never` = 빌드하지 않음. Node.js 가 없으면 예전에 빌드한 화면을 쓰거나, 없으면 첫 화면에 설치 방법을 보여 줍니다.
+- 연습 모드: `--sandbox-reset` 을 붙이면 복사본을 지우고 실제 설정에서 다시 복사합니다. 화면 위에 주황 띠가 나옵니다.
+- 다른 컴퓨터에서 열려면 `--host 0.0.0.0` (로그인 기능이 아직 없으니 같은 내부망에서만).
+- 화면 테마 A · B · C 는 오른쪽 위에서 고릅니다 (브라우저에 기억).
 
 | 할 일 | 방법 |
 |---|---|
-| 사진 고르기 | 왼쪽 "사진 고르기": 실행 결과 폴더(`out/run/<시각>`), 샘플, 카메라 서버 최신 사진 |
+| 사진 고르기 | 왼쪽 "사진": 실행 결과 폴더(`out/run/<시각>`), 샘플, "카메라 서버 최신 사진 받기" |
 | 한 칸 옮기기 | 사진의 원을 끌기 (칸별 미세 이동으로 남음) |
 | 격자 전체 옮기기 | Shift + 원 끌기, 또는 왼쪽 "격자" 숫자 (가운데 x · y, 가로 · 세로 간격, 회전) |
 | 식물 O/X | 원을 클릭(끌지 않음) 또는 오른쪽 "트레이 칸" 타일 누르기 (두 카메라 공통) |
-| 자동으로 맞추기 | "밝기로 자동 찾기"(요금 없음) / "Claude 로 다듬기"(`find_holes --vlm` 과 같음, 카메라마다 요청 3번 — 요금 확인 체크 필요) |
-| 저장 | "구멍 위치 저장" → `holes_CL.yaml` · `holes_CR.yaml` (옮긴 카메라만), "식물 위치 표 저장" → `growth.yaml` 의 `layout.plants` 세 줄만 (주석 그대로). 이전 파일은 `.bak` |
-| 되돌리기 | "저장된 값으로 다시 시작" (저장 전), 저장 뒤에는 `.bak` 파일 |
-| 높이 모듈 켜기 · 끄기 | 오른쪽 아래 "높이 모듈" 스위치 → "높이 설정 저장" (`config/crops.yaml` 의 `height.enabled` 한 줄만, 이전 파일 `.bak`) |
-| 높이 보정 A (체커보드) | 아래 "높이 보정 A" 펼치기 → 사진(카메라 서버 · ZIP · 폴더), 칸 크기, 렌즈 값 고정, 거리 맞추기(줄자 cm · 간격 mm · 사진 값) → "A 실행" → 결과 확인(세로 어긋남 · 간격 · 쌍 수 · 바닥 보드 거리 · 평행화 그림) → "적용" 을 눌러야 교체. 이력 표와 되돌리기, 적용 뒤 "거리 기준 기록" |
+| 자동으로 맞추기 | "밝기로 자동 찾기"(요금 없음) / "Claude 로 다듬기"(`find_holes --vlm` 과 같음, 카메라마다 요청 3번 — 요금 확인 체크 필요). 결과는 화면에만 반영, 저장은 따로 |
+| 되돌리기 | 왼쪽 "실행 취소" · "다시 실행" (Ctrl+Z · Ctrl+Y). 저장 뒤에는 `.bak` 파일 |
+| 저장 | 오른쪽 "바뀐 것" → "구멍 위치 저장" → `holes_CL.yaml` · `holes_CR.yaml` (옮긴 카메라만), "식물 위치 표 저장" → `growth.yaml` 의 `layout.plants` 세 줄만 (주석 그대로). 이전 파일은 `.bak` |
+| 높이 모듈 켜기 · 끄기 | "높이 모듈" 카드 스위치 → "높이 설정 저장" (`config/crops.yaml` 의 `height.enabled` 한 줄만, 이전 파일 `.bak`) |
+| 높이 보정 A (체커보드) | "높이 보정 A" 펼치기 → 사진(카메라 서버 · ZIP · 폴더), 칸 크기, 렌즈 값 고정, 거리 맞추기(줄자 cm · 간격 mm · 사진 값) → "A 실행" → 결과 확인(세로 어긋남 · 간격 · 쌍 수 · 바닥 보드 거리 · 평행화 그림) → "적용" 을 눌러야 교체. 이력 표와 되돌리기, 적용 뒤 "거리 기준 기록" |
 
 - 원 옆 숫자 = 빈 화분 사진 판단 점수(어두운 픽셀 비율). 주황 테두리 · ⚠ = 사진 판단과 표가 다른 칸.
-- 오른쪽 "바뀐 것" 에 카메라별 구멍 이동(평균 · 최대 px)과 바뀐 O/X 가 나옵니다. 저장해야 다음 파이프라인 실행부터 적용.
-- 코드: 화면 `scripts/ui/calib_studio.py`, 계산 · 저장 `src/crop_monitor/ui/cell_editor.py`, 원 끌기 부품 `src/crop_monitor/ui/drag_holes/index.html`.
+- "바뀐 것" 에 카메라별 구멍 이동(평균 · 최대 px)과 바뀐 O/X 가 나옵니다. 저장해야 다음 파이프라인 실행부터 적용.
+- 화면을 연 뒤 다른 곳(다른 창 · 손으로 고친 파일)에서 같은 파일이 바뀌었으면 저장하지 않고 "다시 읽기" 를 안내합니다 (파일 버전 확인).
 - 높이 보정 A: 계산은 `checkerboard.run(activate=False)` 로 이력에만 저장하고, 화면에서 "적용" 해야 `stereo_calib.npz` 가 바뀝니다.
   "줄자 거리" 를 고르면 1차 계산(사진 간격)으로 가장 먼 보드(바닥 보드) 거리를 재고, 줄자 값에 맞게 간격을 비례로 정해 2차 계산합니다
-  (`checkerboard.run_with_tape`, 11/30 에 손으로 한 계산과 같음 — 1차 계산도 이력에 '사용 안 함' 으로 남음).
-  계산 폴더 `out/calib_A/<시각>/` (모은 사진 `pairs/`, 평행화 그림). 화면 코드 `src/crop_monitor/ui/calib_a.py`.
+  (`checkerboard.run_with_tape` — 1차 계산도 이력에 '사용 안 함' 으로 남음). 계산 폴더 `out/calib_A/<시각>/` (모은 사진 `pairs/`, 평행화 그림).
+- 코드
+  - 화면: `web/src/` (`App.tsx`, `components/`, 원 계산 `geometry.ts` 는 서버와 같은 식)
+  - 서버 주소: `src/crop_monitor/web/app.py` (API 목록은 파일 맨 위), 서버 쪽 일: `service.py`, 화면 빌드 확인: `build.py`
+  - 계산 · 저장 (화면과 무관): `src/crop_monitor/studio/core.py`, 높이 보정 A: `studio/calib_a.py`
+- 화면 개발: 서버를 `crop-studio --reload` 로 켜고 `web/` 에서 `npm run dev` → http://localhost:5173 (고치면 바로 반영, `/api` 는 8000 으로 전달).
 
 ## 작물 추가 (작물 N)
 

@@ -18,12 +18,18 @@ dependencies = [
 [project.optional-dependencies]
 # 잎 이상 VLM 재확인을 Qwen2.5-VL(로컬 GPU)로 할 때
 qwen = ["transformers", "accelerate"]
-ui = [
-    "streamlit>=1.68.0",
+# 보정 스튜디오 웹 서버 (React 화면 + FastAPI). 화면 빌드는 web/ 에서 npm
+web = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
 ]
 
+[project.scripts]
+crop-studio = "crop_monitor.web.app:main"
+
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx"]
 
 [build-system]
 requires = ["hatchling"]

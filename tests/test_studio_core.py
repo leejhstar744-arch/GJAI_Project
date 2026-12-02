@@ -1,12 +1,10 @@
-"""보정 스튜디오 핵심 함수 (crop_monitor/ui/cell_editor.py) — 화면 없이."""
+"""보정 스튜디오 핵심 함수 (crop_monitor/studio/core.py) — 화면 없이."""
 
 import shutil
 
-import numpy as np
-
 from crop_monitor.modules.rose_growth.rose_pipeline.config import load_config, load_yaml, save_yaml
 from crop_monitor.nodes.preprocess import read_image
-from crop_monitor.ui import cell_editor as ce
+from crop_monitor.studio import core as ce
 
 
 def test_grid_round_trip_and_offsets():
@@ -52,16 +50,13 @@ def test_write_holes_per_camera(tmp_path):
     assert load_yaml(tmp_path / "CR.yaml") == b
 
 
-def test_presence_scores_and_draw():
-    """사진 판단 점수는 파이프라인과 같은 계산, 그림은 지정한 폭으로."""
+def test_presence_scores():
+    """사진 판단 점수는 파이프라인과 같은 계산 (0~1, 칸마다)."""
     cfg = load_config("config/rose/growth.yaml")
     img = read_image("data/samples/CL2.jpg")
     holes = load_yaml("tests/data/holes_ref.yaml")["CL"]
     sc = ce.presence_scores(img, holes, cfg["presence"], cfg["radius_ratio"])
     assert set(sc) == set(holes) and all(0 <= v <= 1 for v in sc.values())
-    plants = {c: True for c in holes}
-    vis = ce.draw(img, holes, plants, sc, cfg["presence"]["empty_ratio"], cfg["radius_ratio"], selected="R1C1", width=640)
-    assert vis.shape[1] == 640 and vis.dtype == np.uint8
 
 
 def test_height_enabled_toggle(tmp_path):

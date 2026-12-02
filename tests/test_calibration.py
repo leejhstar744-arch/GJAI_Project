@@ -296,15 +296,15 @@ def test_checkerboard_tape_match_and_apply(tmp_store, tmp_path):
     assert tmp_store.current.with_name(tmp_store.current.stem + "_report.json").exists()
 
 
-def test_calib_a_screen_runner(tmp_store, tmp_path):
-    """화면 함수 run_a: 폴더 입력 · 사진 값 그대로 → 성공 결과 dict, 적용 안 함 / 입력이 없으면 이유와 함께 실패."""
-    from crop_monitor.ui import calib_a
+def test_calib_a_runner(tmp_store, tmp_path):
+    """보정 스튜디오의 A 계산 run_a: 폴더 입력 · 사진 값 그대로 → 성공 결과 dict, 적용 안 함 / 입력이 없으면 이유와 함께 실패."""
+    from crop_monitor.studio import calib_a
 
     pairs = tmp_path / "pairs"
     _render_pairs(pairs, n=8)
     before = tmp_store.current_id()
-    res = calib_a.run_a(tmp_store, src=calib_a.SRC_DIR, folder=str(pairs), keep=False, force=True, work_root=tmp_path / "w")
+    res = calib_a.run_a(tmp_store, src="dir", folder=str(pairs), keep=False, force=True, work_root=tmp_path / "w")
     assert res["ok"], res["reason"]
     assert res["id"] and res["dist"] and not res["applied"] and tmp_store.current_id() == before
-    bad = calib_a.run_a(tmp_store, src=calib_a.SRC_ZIP, zip_bytes=None, work_root=tmp_path / "w")
+    bad = calib_a.run_a(tmp_store, src="zip", zip_bytes=None, work_root=tmp_path / "w")
     assert not bad["ok"] and "ZIP" in bad["reason"]

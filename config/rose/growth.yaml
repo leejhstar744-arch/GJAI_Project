@@ -18,9 +18,9 @@ layout:
     - ["CL,CR", "CL,CR", "CL,CR", "CL,CR"]
     - ["CL,CR", "CL,CR", "CL,CR", "CL,CR"]
   plants:
-    - [X, O, X, O]
-    - [O, X, O, X]
-    - [X, O, X, O]
+    - [O, O, O, O]
+    - [O, O, O, O]
+    - [O, O, O, O]
 
 # ─────────────────────────────────────────────
 # 입력: 카메라별 이미지 소스

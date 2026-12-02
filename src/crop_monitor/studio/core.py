@@ -1,6 +1,6 @@
-"""보정 스튜디오 핵심 — 구멍 위치(격자 + 칸별 미세 이동)와 식물 위치 표(layout.plants).
+"""보정 스튜디오 핵심 — 구멍 위치(격자 + 칸별 미세 이동) · 식물 위치 표(layout.plants) · 높이 모듈 켜기/끄기.
 
-화면(scripts/ui/calib_studio.py)은 이 함수들만 부른다. 화면 없이도 시험할 수 있게 계산 · 그리기 · 저장을 여기 모음.
+보정 스튜디오 서버(crop_monitor/web, 화면은 web/ 의 React)가 이 함수들만 부른다. 화면 없이 시험할 수 있게 계산 · 저장을 여기 모음.
 
 구멍 위치 = 격자(가운데 x · y, 가로 · 세로 간격, 회전) + 칸별 미세 이동(px).
   저장할 때는 지금 파이프라인이 읽는 그대로 카메라별 파일(holes_CL.yaml 등)에 칸마다 [x, y] 정규화 좌표로 씀.
@@ -15,7 +15,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from crop_monitor.modules.rose_growth.rose_pipeline.config import holes_paths, resolve, save_holes
@@ -86,38 +85,6 @@ def presence_scores(image, holes_norm: dict, presence_cfg: dict, radius_ratio: f
     return {cid: det.score(image, h) for cid, h in holes.items()}
 
 
-def draw(image, holes_norm: dict, plants: dict, scores: dict | None = None, empty_ratio: float | None = None,
-         radius_ratio: float = 0.25, selected: str | None = None, width: int = 1280, show_pitch_circle: bool = True):
-    """편집 그림. 식물 칸 = 초록 원, 빈 칸 = 회색 원, 사진 판단과 표가 다르면 주황 두 줄, 고른 칸 = 굵게.
-    큰 얇은 원 = 화분 크기 참고(간격 × 0.42), 작은 원 = 빈 화분 판단 영역(간격 × radius_ratio)."""
-    H, W = image.shape[:2]
-    s = width / W
-    vis = cv2.resize(image, (width, int(H * s)), interpolation=cv2.INTER_AREA)
-    holes = camera_holes(holes_norm, image.shape, radius_ratio)
-    t = max(2, width // 640)
-    for cid, h in holes.items():
-        x, y = int(h.center[0] * s), int(h.center[1] * s)
-        plant = plants.get(cid, False)
-        col = (80, 200, 80) if plant else (170, 170, 170)
-        if show_pitch_circle:
-            cv2.circle(vis, (x, y), int(0.42 * h.spacing * s), col, 1)
-        cv2.circle(vis, (x, y), int(h.radius * s), col, t + (2 if cid == selected else 0))
-        cv2.drawMarker(vis, (x, y), (0, 0, 255), cv2.MARKER_CROSS, max(10, int(0.08 * h.spacing * s)), t)
-        if scores is not None and empty_ratio is not None and cid in scores:
-            photo_plant = scores[cid] < empty_ratio
-            if photo_plant != plant:
-                cv2.circle(vis, (x, y), int(h.radius * s) + 3 * t, (0, 140, 255), t)
-        label = f"{cid} {'O' if plant else 'X'}"
-        if scores is not None and cid in scores:
-            label += f" {scores[cid]:.2f}"
-        fs = width / 1600
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, fs, t)
-        org = (x - tw // 2, y - int(h.radius * s) - 6)
-        cv2.rectangle(vis, (org[0] - 3, org[1] - th - 3), (org[0] + tw + 3, org[1] + 4), (255, 255, 255), -1)
-        cv2.putText(vis, label, org, cv2.FONT_HERSHEY_SIMPLEX, fs, (0, 0, 0), t)
-    return vis
-
-
 # ── 식물 위치 표 (growth.yaml 의 layout.plants) ─────────────────────
 _PLANTS_RE = re.compile(r"(^layout:\n(?:(?:[ ]{2}.*|\s*#.*|\s*)\n)*?[ ]{2}plants:[^\n]*\n)((?:[ ]{4}- \[[^\n]*\n)+)", re.M)
 
@@ -169,7 +136,7 @@ def write_holes(cfg: dict, camera: str, holes_norm: dict, note: str = "", backup
         bak = path.with_name(f"{path.stem}_{datetime.now():%Y%m%d_%H%M%S}{path.suffix}.bak")
         shutil.copy2(path, bak)
     stamp = f"{datetime.now():%Y-%m-%d %H:%M}"
-    header = (f"# {camera} 카메라 구멍 중심 좌표 (보정 스튜디오 scripts/ui/calib_studio.py 로 저장, {stamp})\n"
+    header = (f"# {camera} 카메라 구멍 중심 좌표 (보정 스튜디오 crop-studio 로 저장, {stamp})\n"
               f"# 이미지 크기 대비 정규화 좌표 [x, y]{'. ' + note if note else ''}\n")
     return save_holes(cfg, camera, holes_norm, header=header), bak
 
