@@ -18,6 +18,9 @@ dependencies = [
 [project.optional-dependencies]
 # 잎 이상 VLM 재확인을 Qwen2.5-VL(로컬 GPU)로 할 때
 qwen = ["transformers", "accelerate"]
+ui = [
+    "streamlit>=1.68.0",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]

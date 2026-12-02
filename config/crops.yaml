@@ -18,7 +18,7 @@ cameras:
 # 작물 높이 공통 모듈 (helpai-Height / stereo_pair.py)
 # ─────────────────────────────────────────────
 height:
-  enabled: true         # false = 높이 모듈 끔 (계산 · 보정 확인 · 자동 보정 모두 건너뜀, 보고서 '높이 끔'). 한 번만: run.py --no-height / --height
+  enabled: false         # false = 높이 모듈 끔 (계산 · 보정 확인 · 자동 보정 모두 건너뜀, 보고서 '높이 끔'). 한 번만: run.py --no-height / --height
   calib: config/stereo/stereo_calib.npz   # 없으면 근사 모드(y-align + 아래 화각·간격)로 계산
   mode: auto            # auto | y-align | none
   disp_offset: 0.0      # 시차 보정값 px (캘리브레이션 모드 v4 = 0)

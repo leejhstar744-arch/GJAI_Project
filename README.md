@@ -47,6 +47,7 @@ preprocess ─┬─(작물 등록됨)─┬─ growth_stage ─┐  생장 단�
 
 ```powershell
 uv sync
+uv sync --extra ui      # 칸 편집기(Streamlit)까지
 ```
 
 ## API 키 (Claude)
@@ -244,6 +245,29 @@ uv run python scripts/rose_growth/find_holes.py --from-api --vlm --write       #
   보고서 "처리 경고" 에 `생장 단계: 식물 위치 R1C4: 고정 설정은 식물, 사진 판단은 빈 구멍 (점수 0.51)` 처럼 남김.
   11/30 사진 2쌍 모두 식물 6칸(R1C2, R1C4, R2C1, R2C3, R3C2, R3C4)으로 맞음. R2C2(유리 용기)는 매번 경고가 나옴.
 
+## 칸 편집기 (구멍 위치 · 식물 위치 표)
+
+사진 위에서 구멍 원을 끌어 옮기고, 칸마다 식물 O/X 를 바꿔 저장하는 화면입니다. 높이 모듈 켜기 · 끄기도 여기서 저장할 수 있습니다 (Streamlit, 이 PC 에서만 열림).
+
+```powershell
+uv run --extra ui streamlit run scripts/ui/cell_editor.py      # 브라우저 http://localhost:8501
+```
+
+| 할 일 | 방법 |
+|---|---|
+| 사진 고르기 | 왼쪽 "사진 고르기": 실행 결과 폴더(`out/run/<시각>`), 샘플, 카메라 서버 최신 사진 |
+| 한 칸 옮기기 | 사진의 원을 끌기 (칸별 미세 이동으로 남음) |
+| 격자 전체 옮기기 | Shift + 원 끌기, 또는 왼쪽 "격자" 숫자 (가운데 x · y, 가로 · 세로 간격, 회전) |
+| 식물 O/X | 원을 클릭(끌지 않음) 또는 오른쪽 "트레이 칸" 타일 누르기 (두 카메라 공통) |
+| 자동으로 맞추기 | "밝기로 자동 찾기"(요금 없음) / "Claude 로 다듬기"(`find_holes --vlm` 과 같음, 카메라마다 요청 3번 — 요금 확인 체크 필요) |
+| 저장 | "구멍 위치 저장" → `holes_CL.yaml` · `holes_CR.yaml` (옮긴 카메라만), "식물 위치 표 저장" → `growth.yaml` 의 `layout.plants` 세 줄만 (주석 그대로). 이전 파일은 `.bak` |
+| 되돌리기 | "저장된 값으로 다시 시작" (저장 전), 저장 뒤에는 `.bak` 파일 |
+| 높이 모듈 켜기 · 끄기 | 오른쪽 아래 "높이 모듈" 스위치 → "높이 설정 저장" (`config/crops.yaml` 의 `height.enabled` 한 줄만, 이전 파일 `.bak`) |
+
+- 원 옆 숫자 = 빈 화분 사진 판단 점수(어두운 픽셀 비율). 주황 테두리 · ⚠ = 사진 판단과 표가 다른 칸.
+- 오른쪽 "바뀐 것" 에 카메라별 구멍 이동(평균 · 최대 px)과 바뀐 O/X 가 나옵니다. 저장해야 다음 파이프라인 실행부터 적용.
+- 코드: 화면 `scripts/ui/cell_editor.py`, 계산 · 저장 `src/crop_monitor/ui/cell_editor.py`, 원 끌기 부품 `src/crop_monitor/ui/drag_holes/index.html`.
+
 ## 작물 추가 (작물 N)
 
 1. `src/crop_monitor/modules/<모듈>/adapter.py` 작성 — `run(images, spec, out_dir) -> (결과, 경고)` (장미 어댑터와 같은 출력 형식)
@@ -255,6 +279,6 @@ uv run python scripts/rose_growth/find_holes.py --from-api --vlm --write       #
 ## 테스트
 
 ```powershell
-uv run pytest                  # 전체 45개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest                  # 전체 50개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
 uv run pytest -m "not slow"    # 빠른 테스트만
 ```
