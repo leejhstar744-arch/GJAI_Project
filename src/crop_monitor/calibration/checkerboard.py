@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -53,10 +54,12 @@ def _run(args: list[str]) -> str:
 def run(store: CalibStore, square_mm: float, board: str = "9x6", width: int = 640, pairs_dir: str | None = None,
         since: str | None = None, zip_path: str | None = None, min_pairs: int = 6, max_dy_px: float = 1.5, max_baseline_change: float = 0.10,
         activate: bool = True, keep_intrinsics: bool = False, max_focal_change: float = 0.20,
-        baseline_mm: float | None = None) -> CheckerboardResult:
+        baseline_mm: float | None = None, work_dir: str | Path | None = None) -> CheckerboardResult:
+    """work_dir: 사진 쌍(pairs/) · 계산 결과를 남길 폴더 (화면에서 바닥 거리 확인용). None 이면 임시 폴더."""
     log = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with (contextlib.nullcontext(str(work_dir)) if work_dir else tempfile.TemporaryDirectory()) as tmp:
         tmp = Path(tmp)
+        tmp.mkdir(parents=True, exist_ok=True)
         pairing = ""
         if sum(x is not None for x in (pairs_dir, since, zip_path)) > 1:
             return CheckerboardResult(False, "--dir, --since, --zip 중 하나만 쓰세요")
@@ -184,3 +187,63 @@ def _unzip(zip_path: str, out: Path):
 
 def baseline_mm(c: dict) -> float:
     return float(np.linalg.norm(geo.pose(c)[1]))
+
+
+def board_distances(c: dict, pairs_dir: str | Path, board: str = "9x6", limit: int | None = None) -> list[tuple[str, float]]:
+    """사진 쌍마다 체커보드까지의 거리(cm, 왼쪽 카메라 기준, 코너 중앙값). 보드가 안 잡힌 쌍은 뺌.
+    바닥에 놓은 보드 = 가장 먼 값 → 줄자로 잰 카메라 → 바닥 거리와 비교."""
+    import cv2
+
+    bw, bh = (int(v) for v in board.lower().split("x"))
+    size = tuple(int(v) for v in c["size"])
+    out = []
+    for lp in sorted(Path(pairs_dir).glob("L_*.jpg"))[:limit]:
+        rp = lp.with_name("R" + lp.name[1:])
+        if not rp.exists():
+            continue
+        pts = []
+        for p in (lp, rp):
+            im = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_GRAYSCALE)
+            im = cv2.resize(im, size, interpolation=cv2.INTER_AREA)
+            ok, cr = cv2.findChessboardCorners(im, (bw, bh))
+            if not ok:
+                break
+            pts.append(cv2.cornerSubPix(im, cr, (5, 5), (-1, -1), (3, 30, 1e-3)))
+        if len(pts) < 2:
+            continue
+        uL = cv2.undistortPoints(pts[0], c["K1"], c["D1"], R=c["R1"], P=c["P1"]).reshape(-1, 2)
+        uR = cv2.undistortPoints(pts[1], c["K2"], c["D2"], R=c["R2"], P=c["P2"]).reshape(-1, 2)
+        X = cv2.triangulatePoints(c["P1"], c["P2"], uL.T, uR.T)
+        X = (X[:3] / X[3]).T
+        Xc = (np.asarray(c["R1"]).T @ X.T).T                 # 정렬 회전을 되돌려 왼쪽 카메라 좌표로
+        out.append((lp.stem[2:], round(float(np.median(Xc[:, 2])) / 10, 1)))
+    return out
+
+
+def run_with_tape(store: CalibStore, tape_cm: float, board: str = "9x6", **kw) -> tuple[CheckerboardResult, dict]:
+    """줄자로 잰 카메라 → 바닥 거리에 맞춰 A: 1차 계산(사진 간격) → 바닥 보드(가장 먼 보드) 거리 → 간격을 비례로 정해 2차 계산.
+    반환: (2차 결과, 정보 {first_id, baseline_photo_mm, floor_cm_photo, baseline_mm}). 1차가 실패하면 1차 결과."""
+    kw = dict(kw, activate=False, baseline_mm=None)
+    r1 = run(store, board=board, max_baseline_change=1e9, **kw)
+    if not r1.ok:
+        return r1, {}
+    pairs = Path(kw["work_dir"]) / "pairs" if kw.get("work_dir") and not kw.get("pairs_dir") else Path(kw.get("pairs_dir") or "")
+    dist = board_distances(store.load(r1.saved_id), pairs, board)
+    store.update_meta(r1.saved_id, note="줄자 맞춤 1차 계산 (사진 간격, 사용 안 함)")
+    if not dist:
+        return CheckerboardResult(False, "1차 보정으로 보드 거리를 잴 수 없습니다 (보드가 잡힌 쌍이 없음)", r1.report,
+                                  log=r1.log, pairing=r1.pairing), {}
+    floor = max(d for _, d in dist)
+    b0 = float(r1.report["baseline_mm"])
+    target = round(b0 * tape_cm / floor, 2)
+    kw2 = {k: v for k, v in kw.items() if k not in ("baseline_mm", "since", "zip_path", "pairs_dir")}
+    r2 = run(store, board=board, baseline_mm=target, pairs_dir=str(pairs), **kw2)   # 1차에서 모은 사진을 그대로 (다시 받지 않음)
+    return r2, dict(first_id=r1.saved_id, baseline_photo_mm=b0, floor_cm_photo=floor, baseline_mm=target)
+
+
+def apply(store: CalibStore, cid: str, report: dict | None = None) -> None:
+    """이력의 보정을 지금 보정으로 교체 (+ 원본 도구 보고서를 지금 보정 옆에)."""
+    store.activate(cid)
+    if report:
+        (store.current.with_name(store.current.stem + "_report.json")).write_text(
+            json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

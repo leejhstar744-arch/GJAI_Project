@@ -1,6 +1,6 @@
-"""칸 편집기 — 구멍 위치(원 끌기 · 격자 값)와 식물 위치 표(O/X)를 사진 위에서 고치고 저장.
+"""보정 스튜디오 — 구멍 위치(원 끌기 · 격자 값)와 식물 위치 표(O/X)를 사진 위에서 고치고 저장.
 
-    uv run --extra ui streamlit run scripts/ui/cell_editor.py
+    uv run --extra ui streamlit run scripts/ui/calib_studio.py
 
     브라우저 http://localhost:8501 (이 PC 에서만). 저장하면 다음 실행부터 파이프라인이 그 값을 씀
     - 구멍 위치 : config/rose/holes_CL.yaml · holes_CR.yaml (growth.yaml 의 holes_file)
@@ -30,7 +30,7 @@ SHOW_W = 960
 _drag = components.declare_component("drag_holes", path=str(Path(ce.__file__).with_name("drag_holes")))
 _grid = components.declare_component("plant_grid", path=str(Path(ce.__file__).with_name("plant_grid")))
 
-st.set_page_config(page_title="칸 편집기", layout="wide")
+st.set_page_config(page_title="보정 스튜디오", layout="wide")
 
 
 # ── 데이터 ───────────────────────────────────────────────────
@@ -89,7 +89,8 @@ radius_ratio = cfg.get("radius_ratio", 0.25)
 pres = cfg.get("presence", {})
 empty_ratio = pres.get("empty_ratio", 0.275)
 
-st.title("칸 편집기")
+st.title("보정 스튜디오")
+st.markdown("**트레이 칸 · 카메라 · 높이** — 구멍 위치 맞추기, 식물 O/X, 높이 모듈 켜기 · 끄기, 높이 보정 A")
 st.caption(f"구멍 위치 모드: holes_auto.mode = {cfg.get('holes_auto', {}).get('mode')} · "
            f"식물 위치: presence.method = {pres.get('method')} · 저장하면 다음 실행부터 적용")
 
@@ -300,3 +301,9 @@ with right:
             bak = ce.write_height_enabled(ce.crops_yaml_path(), h_on)
             st.session_state.msg = [f"높이 모듈 {'켬' if h_on else '끔'} 저장 (config/crops.yaml)" + (f", 백업 {bak.name}" if bak else "")]
             st.rerun()
+
+# ── 높이 보정 A (체커보드 재보정): 계산 → 확인 → 적용 · 이력 · 되돌리기 (crop_monitor/ui/calib_a.py) ──
+st.divider()
+from crop_monitor.ui import calib_a  # noqa: E402
+
+calib_a.render(height_on=ce.read_height_enabled(ce.crops_yaml_path()))

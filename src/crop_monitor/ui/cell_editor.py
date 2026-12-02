@@ -1,6 +1,6 @@
-"""칸 편집기 핵심 — 구멍 위치(격자 + 칸별 미세 이동)와 식물 위치 표(layout.plants).
+"""보정 스튜디오 핵심 — 구멍 위치(격자 + 칸별 미세 이동)와 식물 위치 표(layout.plants).
 
-화면(scripts/ui/cell_editor.py)은 이 함수들만 부른다. 화면 없이도 시험할 수 있게 계산 · 그리기 · 저장을 여기 모음.
+화면(scripts/ui/calib_studio.py)은 이 함수들만 부른다. 화면 없이도 시험할 수 있게 계산 · 그리기 · 저장을 여기 모음.
 
 구멍 위치 = 격자(가운데 x · y, 가로 · 세로 간격, 회전) + 칸별 미세 이동(px).
   저장할 때는 지금 파이프라인이 읽는 그대로 카메라별 파일(holes_CL.yaml 등)에 칸마다 [x, y] 정규화 좌표로 씀.
@@ -169,7 +169,7 @@ def write_holes(cfg: dict, camera: str, holes_norm: dict, note: str = "", backup
         bak = path.with_name(f"{path.stem}_{datetime.now():%Y%m%d_%H%M%S}{path.suffix}.bak")
         shutil.copy2(path, bak)
     stamp = f"{datetime.now():%Y-%m-%d %H:%M}"
-    header = (f"# {camera} 카메라 구멍 중심 좌표 (칸 편집기 scripts/ui/cell_editor.py 로 저장, {stamp})\n"
+    header = (f"# {camera} 카메라 구멍 중심 좌표 (보정 스튜디오 scripts/ui/calib_studio.py 로 저장, {stamp})\n"
               f"# 이미지 크기 대비 정규화 좌표 [x, y]{'. ' + note if note else ''}\n")
     return save_holes(cfg, camera, holes_norm, header=header), bak
 

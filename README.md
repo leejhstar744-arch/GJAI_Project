@@ -47,7 +47,7 @@ preprocess ─┬─(작물 등록됨)─┬─ growth_stage ─┐  생장 단�
 
 ```powershell
 uv sync
-uv sync --extra ui      # 칸 편집기(Streamlit)까지
+uv sync --extra ui      # 보정 스튜디오(Streamlit)까지
 ```
 
 ## API 키 (Claude)
@@ -245,12 +245,12 @@ uv run python scripts/rose_growth/find_holes.py --from-api --vlm --write       #
   보고서 "처리 경고" 에 `생장 단계: 식물 위치 R1C4: 고정 설정은 식물, 사진 판단은 빈 구멍 (점수 0.51)` 처럼 남김.
   11/30 사진 2쌍 모두 식물 6칸(R1C2, R1C4, R2C1, R2C3, R3C2, R3C4)으로 맞음. R2C2(유리 용기)는 매번 경고가 나옴.
 
-## 칸 편집기 (구멍 위치 · 식물 위치 표)
+## 보정 스튜디오 (구멍 위치 · 식물 위치 표 · 높이 모듈 · 높이 보정 A)
 
 사진 위에서 구멍 원을 끌어 옮기고, 칸마다 식물 O/X 를 바꿔 저장하는 화면입니다. 높이 모듈 켜기 · 끄기도 여기서 저장할 수 있습니다 (Streamlit, 이 PC 에서만 열림).
 
 ```powershell
-uv run --extra ui streamlit run scripts/ui/cell_editor.py      # 브라우저 http://localhost:8501
+uv run --extra ui streamlit run scripts/ui/calib_studio.py      # 브라우저 http://localhost:8501
 ```
 
 | 할 일 | 방법 |
@@ -263,10 +263,15 @@ uv run --extra ui streamlit run scripts/ui/cell_editor.py      # 브라우저 ht
 | 저장 | "구멍 위치 저장" → `holes_CL.yaml` · `holes_CR.yaml` (옮긴 카메라만), "식물 위치 표 저장" → `growth.yaml` 의 `layout.plants` 세 줄만 (주석 그대로). 이전 파일은 `.bak` |
 | 되돌리기 | "저장된 값으로 다시 시작" (저장 전), 저장 뒤에는 `.bak` 파일 |
 | 높이 모듈 켜기 · 끄기 | 오른쪽 아래 "높이 모듈" 스위치 → "높이 설정 저장" (`config/crops.yaml` 의 `height.enabled` 한 줄만, 이전 파일 `.bak`) |
+| 높이 보정 A (체커보드) | 아래 "높이 보정 A" 펼치기 → 사진(카메라 서버 · ZIP · 폴더), 칸 크기, 렌즈 값 고정, 거리 맞추기(줄자 cm · 간격 mm · 사진 값) → "A 실행" → 결과 확인(세로 어긋남 · 간격 · 쌍 수 · 바닥 보드 거리 · 평행화 그림) → "적용" 을 눌러야 교체. 이력 표와 되돌리기, 적용 뒤 "거리 기준 기록" |
 
 - 원 옆 숫자 = 빈 화분 사진 판단 점수(어두운 픽셀 비율). 주황 테두리 · ⚠ = 사진 판단과 표가 다른 칸.
 - 오른쪽 "바뀐 것" 에 카메라별 구멍 이동(평균 · 최대 px)과 바뀐 O/X 가 나옵니다. 저장해야 다음 파이프라인 실행부터 적용.
-- 코드: 화면 `scripts/ui/cell_editor.py`, 계산 · 저장 `src/crop_monitor/ui/cell_editor.py`, 원 끌기 부품 `src/crop_monitor/ui/drag_holes/index.html`.
+- 코드: 화면 `scripts/ui/calib_studio.py`, 계산 · 저장 `src/crop_monitor/ui/cell_editor.py`, 원 끌기 부품 `src/crop_monitor/ui/drag_holes/index.html`.
+- 높이 보정 A: 계산은 `checkerboard.run(activate=False)` 로 이력에만 저장하고, 화면에서 "적용" 해야 `stereo_calib.npz` 가 바뀝니다.
+  "줄자 거리" 를 고르면 1차 계산(사진 간격)으로 가장 먼 보드(바닥 보드) 거리를 재고, 줄자 값에 맞게 간격을 비례로 정해 2차 계산합니다
+  (`checkerboard.run_with_tape`, 11/30 에 손으로 한 계산과 같음 — 1차 계산도 이력에 '사용 안 함' 으로 남음).
+  계산 폴더 `out/calib_A/<시각>/` (모은 사진 `pairs/`, 평행화 그림). 화면 코드 `src/crop_monitor/ui/calib_a.py`.
 
 ## 작물 추가 (작물 N)
 
@@ -279,6 +284,6 @@ uv run --extra ui streamlit run scripts/ui/cell_editor.py      # 브라우저 ht
 ## 테스트
 
 ```powershell
-uv run pytest                  # 전체 50개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest                  # 전체 52개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
 uv run pytest -m "not slow"    # 빠른 테스트만
 ```

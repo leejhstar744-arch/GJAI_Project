@@ -1,4 +1,4 @@
-"""칸 편집기 핵심 함수 (crop_monitor/ui/cell_editor.py) — 화면 없이."""
+"""보정 스튜디오 핵심 함수 (crop_monitor/ui/cell_editor.py) — 화면 없이."""
 
 import shutil
 

@@ -269,3 +269,42 @@ def test_checkerboard_keep_intrinsics_and_baseline(tmp_store, tmp_path):
     assert abs(r.report["baseline_mm"] - 40.0) < 0.1 and abs(r.report["baseline_from_photos_mm"] - 33.3) < 0.5
     m = tmp_store.meta()
     assert m["baseline_forced_mm"] == 40.0 and abs(m["square_effective_mm"] - 24.2 * 40 / 33.3) < 0.4
+
+
+def test_checkerboard_tape_match_and_apply(tmp_store, tmp_path):
+    """줄자 거리에 맞춰 A (1차 사진 간격 → 바닥 보드 거리 → 간격 비례) — 적용 전에는 지금 보정 그대로, apply 로 교체."""
+    pairs = tmp_path / "pairs"
+    _render_pairs(pairs, n=10)
+    c = geo.load(tmp_store.current)
+    K = np.array([[600.0, 0, 320], [0, 600.0, 240], [0, 0, 1]])
+    c.update(K1=K, K2=K, D1=np.zeros((1, 5)), D2=np.zeros((1, 5)))
+    geo.save(tmp_store.current, c)
+    before = tmp_store.current_id()
+    r0 = checkerboard.run(tmp_store, 24.2, pairs_dir=str(pairs), keep_intrinsics=True, activate=False)
+    floor0 = max(d for _, d in checkerboard.board_distances(tmp_store.load(r0.saved_id), pairs))
+    tape = round(floor0 * 1.2, 1)                                   # 줄자가 사진보다 20% 멀다고 함 → 간격도 약 20% 커져야
+    r, info = checkerboard.run_with_tape(tmp_store, tape, square_mm=24.2, pairs_dir=str(pairs), keep_intrinsics=True,
+                                         work_dir=tmp_path / "work")
+    assert r.ok, r.reason
+    assert abs(info["baseline_mm"] / info["baseline_photo_mm"] - tape / info["floor_cm_photo"]) < 1e-3
+    assert abs(r.report["baseline_mm"] - 33.3 * 1.2) < 0.8
+    assert tmp_store.current_id() == before                         # 적용 전에는 그대로
+    floor = max(d for _, d in checkerboard.board_distances(tmp_store.load(r.saved_id), pairs))
+    assert abs(floor - tape) < 0.5
+    checkerboard.apply(tmp_store, r.saved_id, r.report)
+    assert tmp_store.current_id() == r.saved_id
+    assert tmp_store.current.with_name(tmp_store.current.stem + "_report.json").exists()
+
+
+def test_calib_a_screen_runner(tmp_store, tmp_path):
+    """화면 함수 run_a: 폴더 입력 · 사진 값 그대로 → 성공 결과 dict, 적용 안 함 / 입력이 없으면 이유와 함께 실패."""
+    from crop_monitor.ui import calib_a
+
+    pairs = tmp_path / "pairs"
+    _render_pairs(pairs, n=8)
+    before = tmp_store.current_id()
+    res = calib_a.run_a(tmp_store, src=calib_a.SRC_DIR, folder=str(pairs), keep=False, force=True, work_root=tmp_path / "w")
+    assert res["ok"], res["reason"]
+    assert res["id"] and res["dist"] and not res["applied"] and tmp_store.current_id() == before
+    bad = calib_a.run_a(tmp_store, src=calib_a.SRC_ZIP, zip_bytes=None, work_root=tmp_path / "w")
+    assert not bad["ok"] and "ZIP" in bad["reason"]
