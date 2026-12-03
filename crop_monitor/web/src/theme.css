@@ -1,0 +1,117 @@
+/* 테마 = CSS 변수 묶음. <html data-theme="a|b|c">. 색값은 앞서 보여 드린 후보 A/B/C 와 같음.
+   화면 코드는 색을 직접 쓰지 않고 이 변수만 씀 → 테마를 하나로 정하면 나머지 두 묶음만 지우면 됨. */
+
+:root,
+[data-theme="a"] {
+  /* A. 포레스트 라이트 — 미색 바탕, 흰 사이드바 · 카드, 짙은 초록 버튼 */
+  --page: #f4f3ee;
+  --ink: #1f2a22;
+  --mute: #6b7069;
+  --line: #e4e1d8;
+  --top: #ffffff;
+  --top-ink: #1f2a22;
+  --top-line: #e4e1d8;
+  --sb: #ffffff;
+  --sb-ink: #1f2a22;
+  --sb-line: #e4e1d8;
+  --sb-input: #f4f3ee;
+  --sb-btn: #2e5b3f;
+  --sb-btn-ink: #ffffff;
+  --sb-out: #2e5b3f;
+  --card: #ffffff;
+  --input: #f4f3ee;
+  --pri: #2e5b3f;
+  --on-pri: #ffffff;
+  --tile-e: #ffffff;
+  --tile-e-line: #d6d3c9;
+  --tile-e-ink: #4a524b;
+  --tile-p: #e7f0e9;
+  --tile-p-line: #2e5b3f;
+  --tile-p-ink: #2e5b3f;
+  --warn: #c8692a;
+  --warn-bg: #fdf0e1;
+  --warn-ink: #a4501c;
+  --bad: #e04b4b;
+  --bad-bg: #fbe7e5;
+  --met: #f4f3ee;
+  --photo: #e8e6de;
+  --ok-bg: #e7f0e9;
+  --ok-ink: #2e5b3f;
+  --cur: #e7f0e9;
+}
+
+[data-theme="b"] {
+  /* B. 그린 사이드바 — 위 막대 · 사이드바 짙은 초록, 식물 칸 · 성공 띠도 진한 초록 */
+  --page: #f6f5f1;
+  --ink: #1f2a22;
+  --mute: #6b7069;
+  --line: #e2ded3;
+  --top: #2e5b3f;
+  --top-ink: #f1f5ef;
+  --top-line: #2e5b3f;
+  --sb: #2e5b3f;
+  --sb-ink: #e8efe6;
+  --sb-line: #2e5b3f;
+  --sb-input: #3e7352;
+  --sb-btn: #f1f5ef;
+  --sb-btn-ink: #2e5b3f;
+  --sb-out: #e8efe6;
+  --card: #ffffff;
+  --input: #f6f5f1;
+  --pri: #2e5b3f;
+  --on-pri: #ffffff;
+  --tile-e: #f6f5f1;
+  --tile-e-line: #ddd9ce;
+  --tile-e-ink: #4a524b;
+  --tile-p: #2e5b3f;
+  --tile-p-line: #2e5b3f;
+  --tile-p-ink: #f1f5ef;
+  --warn: #e8a15a;
+  --warn-bg: #fdf0e1;
+  --warn-ink: #a4501c;
+  --bad: #e04b4b;
+  --bad-bg: #fbe7e5;
+  --met: #f6f5f1;
+  --photo: #e9e7e0;
+  --ok-bg: #2e5b3f;
+  --ok-ink: #f1f5ef;
+  --cur: #e3ede5;
+}
+
+[data-theme="c"] {
+  /* C. 크림 세이지 — 크림 · 베이지 바탕, 세이지 초록, 카드도 크림 */
+  --page: #faf7f1;
+  --ink: #2b2a25;
+  --mute: #857e70;
+  --line: #ece5d8;
+  --top: #fffdf8;
+  --top-ink: #2b2a25;
+  --top-line: #ece5d8;
+  --sb: #f2ece1;
+  --sb-ink: #2b2a25;
+  --sb-line: #ece5d8;
+  --sb-input: #fffdf8;
+  --sb-btn: #5e8a6a;
+  --sb-btn-ink: #ffffff;
+  --sb-out: #5e8a6a;
+  --card: #fffdf8;
+  --input: #f2ece1;
+  --pri: #5e8a6a;
+  --on-pri: #ffffff;
+  --tile-e: #fffdf8;
+  --tile-e-line: #e2dacb;
+  --tile-e-ink: #6e675a;
+  --tile-p: #e5eee3;
+  --tile-p-line: #5e8a6a;
+  --tile-p-ink: #3f6a4c;
+  --warn: #d98a4a;
+  --warn-bg: #fbebdb;
+  --warn-ink: #9a4f1e;
+  --bad: #c9574f;
+  --bad-bg: #f8e4e1;
+  --met: #f2ece1;
+  --photo: #ede7db;
+  --ok-bg: #e5eee3;
+  --ok-ink: #3f6a4c;
+  --cur: #e5eee3;
+}

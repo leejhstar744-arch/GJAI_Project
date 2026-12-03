@@ -1,0 +1,156 @@
+# AWS 시험 서버 자동 반영 신호 (2026-11-26, 랩탑 ClaudeCode)
+# 이 파일은 langgraph 브랜치의 .github/workflows/aws-deploy-signal.yml 로 둔다.
+# langgraph 브랜치에 푸시하면 AWS 에 "저장소를 다시 확인하라"는 신호를 보낸다. 비밀값을 쓰지 않고, 저장소 권한도 받지 않는다.
+# 실제로 받아서 시험·반영하는 일은 AWS 가 직접 저장소를 읽어서 한다.
+#
+# 2026-11-30 (사용자 "aws에서 반영에 실패하면 피드백을 보내게" → "Actions가 결과 기다림"):
+# 신호를 보낸 뒤 AWS 의 반영 결과(GET /hooks/aws-deploy/status?sha=<이 커밋>)를 10초마다 확인한다.
+#   - 실패(시험 실패·빌드 실패 등) → 이 실행도 실패. GitHub 이 푸시한 사람에게 실패 알림 메일을 보낸다.
+#     실패한 부분과 출력 끝부분이 이 실행의 요약(Summary)과 로그에 나온다(AWS 가 비밀값 꼴은 가려서 보냄).
+#   - 성공·바뀐 것 없음 → 성공.
+#   - 이 커밋을 처리하기 전에 브랜치에 더 새 커밋이 올라오면 AWS 는 최신 커밋만 반영한다 → 이 실행은 안내만 남기고 성공.
+#   - 40분 안에 결과가 없으면 실패(AWS 서비스 확인 필요).
+#
+# 2026-12-02 (사용자 "langgraph의 Actions은 aws 서버에만 배포하도록 변경"):
+#   langgraph 브랜치 = AWS 시험 서버 전용. AWS 에만 신호를 보내고 AWS 결과를 기다린다(네이버에는 보내지 않음).
+#   네이버 운영 서버와 젯슨 모델은 main 브랜치가 맡는다. AWS 는 젯슨에 모델 알림을 보내지 않는다(MODELS_NOTIFY=off).
+name: aws-deploy-signal
+
+on:
+  push:
+    branches: [langgraph]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: AWS 에 신호 보내기
+        run: curl -fsS -m 20 --retry 3 --retry-all-errors -X POST https://smartcubeaws.duckdns.org/hooks/aws-deploy
+
+      - name: AWS 반영 결과 기다리기
+        env:
+          SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          BRANCH: ${{ github.ref_name }}
+          SIGNAL_URL: https://smartcubeaws.duckdns.org/hooks/aws-deploy
+          STATUS_URL: https://smartcubeaws.duckdns.org/hooks/aws-deploy/status
+          WAIT_LIMIT_S: "2400"
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, time, urllib.request
+
+          SHA = os.environ["SHA"]
+          URL = os.environ["STATUS_URL"] + "?sha=" + SHA
+          REPO, BRANCH = os.environ["REPO_URL"], os.environ["BRANCH"]
+          LIMIT_S = int(os.environ.get("WAIT_LIMIT_S", "2400"))
+          EVERY_S, SUPERSEDE_S, RESIGNAL_S = 10, 90, 180
+          NAMES = {"frontend": "화면", "crop": "랭그래프", "models": "모델"}
+          STATUS = {"deployed": "반영함", "unchanged": "바뀐 것 없음", "absent": "폴더 없음", "failed": "실패"}
+
+
+          def get():
+              try:
+                  with urllib.request.urlopen(URL, timeout=20) as r:
+                      return json.load(r)
+              except Exception as e:  # noqa: BLE001 — 잠깐 끊겨도 다시 시도
+                  print("결과 조회 실패(다시 시도): %s" % e, flush=True)
+                  return None
+
+
+          def head():
+              try:
+                  out = subprocess.run(["git", "ls-remote", REPO, "refs/heads/" + BRANCH],
+                                       capture_output=True, text=True, timeout=30).stdout.split()
+                  return out[0] if out else None
+              except Exception:  # noqa: BLE001
+                  return None
+
+
+          def summary(text):
+              p = os.environ.get("GITHUB_STEP_SUMMARY")
+              if p:
+                  with open(p, "a", encoding="utf-8") as f:
+                      f.write(text + "\n")
+
+
+          def esc(s):
+              return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+          def report(d):
+              state, parts = d.get("state"), d.get("parts") or {}
+              title = {"success": "AWS 반영 성공", "failure": "AWS 반영 실패",
+                       "superseded": "더 새 커밋으로 반영됨"}.get(state, state)
+              rows = ["### %s — `%s`" % (title, SHA[:7]), "", "| 부분 | 결과 |", "|---|---|"]
+              for k in ("frontend", "crop", "models"):
+                  if k in parts:
+                      rows.append("| %s | %s |" % (NAMES[k], STATUS.get(parts[k].get("status"), parts[k].get("status"))))
+              if d.get("reason"):
+                  rows += ["", "사유: " + d["reason"]]
+              for k, p in parts.items():
+                  if p.get("status") == "failed" and p.get("lines"):
+                      rows += ["", "<details><summary>%s 출력 끝부분</summary>" % NAMES.get(k, k), "", "```"]
+                      rows += p["lines"] + ["```", "</details>"]
+              summary("\n".join(rows))
+              for k, p in parts.items():
+                  print("%s: %s" % (NAMES.get(k, k), STATUS.get(p.get("status"), p.get("status"))))
+                  if p.get("status") == "failed":
+                      lines = p.get("lines") or []
+                      last = next((ln for ln in reversed(lines) if ln.strip()), "")
+                      print("::error title=AWS 반영 실패 (%s)::%s" % (NAMES.get(k, k), esc(last)))
+                      print("::group::%s 출력 끝부분" % NAMES.get(k, k))
+                      print("\n".join(lines))
+                      print("::endgroup::")
+              if d.get("reason"):
+                  print("사유: %s" % d["reason"])
+              if state == "failure" and not any(p.get("status") == "failed" for p in parts.values()):
+                  print("::error title=AWS 반영 실패::%s" % esc(d.get("reason") or "AWS 기록(journalctl -u aws-deploy)을 확인하세요"))
+
+
+          t0 = time.time()
+          moved_at = None
+          unknown_at = None
+          resent = False
+          last = "(처음)"
+          while True:
+              d = get()
+              st = (d or {}).get("state")
+              if st != last:
+                  print("[%4ds] 상태: %s" % (time.time() - t0, st), flush=True)
+                  last = st
+              if st in ("success", "failure", "superseded"):
+                  report(d)
+                  if st == "superseded":
+                      print("::notice::이 커밋을 받는 사이 더 새 커밋이 올라와 그 커밋으로 반영했습니다. 결과는 그 커밋의 실행을 보세요.")
+                  sys.exit(1 if st == "failure" else 0)
+              if st == "unknown":
+                  unknown_at = unknown_at or time.time()
+                  h = head()
+                  if h and h != SHA:
+                      moved_at = moved_at or time.time()
+                      if time.time() - moved_at >= SUPERSEDE_S:
+                          print("::notice::브랜치에 더 새 커밋(%s)이 올라와 이 커밋은 따로 반영하지 않습니다. "
+                                "결과는 그 커밋의 실행을 보세요." % h[:7])
+                          summary("### 더 새 커밋(`%s`)이 반영 대상 — `%s` 은 따로 반영하지 않음" % (h[:7], SHA[:7]))
+                          sys.exit(0)
+                  else:
+                      moved_at = None
+                      if not resent and time.time() - unknown_at >= RESIGNAL_S:   # 신호가 묻혔을 때 한 번 더
+                          resent = True
+                          print("결과가 아직 없어 신호를 한 번 더 보냄", flush=True)
+                          try:
+                              urllib.request.urlopen(urllib.request.Request(os.environ["SIGNAL_URL"], method="POST"), timeout=20)
+                          except Exception as e:  # noqa: BLE001
+                              print("신호 다시 보내기 실패: %s" % e)
+              else:
+                  unknown_at = None
+              if time.time() - t0 > LIMIT_S:
+                  print("::error title=AWS 반영 결과 없음::%d분 안에 결과가 오지 않았습니다. "
+                        "AWS 의 aws-deploy 서비스를 확인하세요." % (LIMIT_S // 60))
+                  sys.exit(1)
+              time.sleep(EVERY_S)
+          PY
