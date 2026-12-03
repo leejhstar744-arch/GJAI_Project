@@ -1,368 +1,298 @@
-# GJAI_Project
-광주AI사관학교 프로젝트 코드
+# 작물 모니터링 파이프라인 (LangGraph)
 
----
-
-# helpai — Rose_Growth
-
-미니 장미 트레이 사진(카메라 2대)에서 화분별 **생장 단계**(`grade_zero` ~ `grade_four`)를 판단하는 파이프라인입니다.
-코드는 [`rose_hybrid/`](rose_hybrid) 폴더에 있습니다. 진행 정리 문서: [`장미_생장단계_진행정리_20261123.pdf`](rose_hybrid/장미_생장단계_진행정리_20261123.pdf)
-
-- [1. 개요](#1-개요)
-- [2. rose_hybrid 구성](#2-rose_hybrid-구성)
-- [3. 사용법](#3-사용법)
-- [4. 진행 정리](#4-진행-정리-기준일-2026-11-23)
-
----
-
-## 1. 개요
-
-- 트레이 3행×4열, 식물 6개(체크무늬), 카메라 2대(CL·CR)
-- **1단계 · 각각의 미니 장미 구분**: 구멍마다 식물 유무 판단 → 식물이 있으면 그 식물 영역 세그멘테이션
-- **2단계 · 생장 단계 판단**
-    - 모든 식물에 기본 클래스 `grade_zero` 부여
-    - 꽃봉오리가 보이면 `grade_one` ~ `grade_four`로 재할당 (뒤로 갈수록 높은 단계, 꽃이 핀 정도)
-    - 한 식물에서 보이는 클래스 중 **가장 높은 클래스**가 그 식물의 생장 단계
-
-> **약어**: G1 = grade_one, G2 = grade_two, G3 = grade_three, G4 = grade_four
-> (이 문서와 결과 이미지의 `G1`~`G4` 표기는 모두 이 클래스를 뜻합니다.)
-
-2단계는 **혼합형**으로 동작합니다. 봉오리를 찾는 일과 등급을 매기는 일을 서로 다른 모델이 나눠 맡고, 마지막에 Claude가 결과를 검수합니다.
-
-| | 모델 (파일) | 하는 일 | 학습 |
-| --- | --- | --- | --- |
-| ① | **YOLOv8m** 검출, 1클래스 `bud` (`weights/yolov8m_best.pt`) | 봉오리 **위치**만 찾음 | 완료 (30 epoch) |
-| ② | FastSAM (`FastSAM-s.pt`) | 박스 안 봉오리 **마스크** | 안 함 (공개 가중치) |
-| ③ | **YOLO26m-cls** 분류 (`weights/yolo26m-cls_best.pt`) | 봉오리 크롭의 **등급** (`not_bud` / G1~G4). `not_bud`는 버려 오탐지를 거름 | 완료 (30 epoch) |
-| ④ | Claude 검수 (API) | ③이 남긴 봉오리를 다시 판단해 최종 등급으로 씀. 아니면 버림 | 안 함 |
-| ⑤ | Claude 누락 추가 (API) | 식물마다 모델이 놓친 봉오리를 찾아 추가 | 안 함 |
-
-모델 파일이 모두 저장소에 있어 **학습 없이 바로 실행**합니다. ④⑤를 끄면(`review: false`, `add_missed: false`) Claude API 없이 모델만으로 동작합니다.
-
-### 모델 선정 이유 (2026-11-23)
-
-YOLO11 · YOLOv8 · YOLO26 계열의 n/s/m 9개 조합을 같은 데이터로 30 epoch씩 학습해 비교했습니다 (탐지 val 545장·봉오리 3,549개, 분류 val 4,235장).
-
-| 기준 | 선택 | 값 |
-| --- | --- | --- |
-| 탐지 · 오탐을 줄이는 게 중요 (Precision, 정밀도) | **YOLOv8m** | 0.744 (1위) |
-| 탐지 · 놓치는 물체를 줄이는 게 중요 (Recall, 재현율) | **YOLOv8m** | 0.703 (1위) |
-| 탐지 · 상자 위치를 정밀하게 맞추는 게 중요 (mAP50-95) | **YOLOv8m & YOLO11m** | 0.310 (m 크기 중 공동 1위. 전체로는 YOLO26s 0.317) |
-| 분류 (top-1 정확도) | **YOLO26m-cls** | 0.970 (1위) |
-| **결론** | **YOLOv8m + YOLO26m-cls** | |
-
-<details>
-<summary>9개 조합 전체 비교표</summary>
-
-| 버전 | 탐지 모델 | 정밀도 | 재현율 | F1(계산) | mAP50 | mAP50-95 | 학습 GPU 메모리 | 분류 모델 | top-1 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| v1 | YOLO11n | 0.735 | 0.643 | 0.686 | 0.701 | 0.303 | 3.62 GB | YOLO11n-cls | 0.959 |
-| v2 | YOLO11m | 0.686 | 0.658 | 0.672 | 0.693 | 0.310 | 10.5 GB | YOLO11m-cls | 0.964 |
-| v3 | YOLO11s | 0.719 | 0.653 | 0.684 | 0.713 | 0.309 | 5.45 GB | YOLO11s-cls | 0.961 |
-| v4 | YOLOv8n | 0.723 | 0.649 | 0.684 | 0.682 | 0.292 | 2.91 GB | YOLOv8n-cls | 0.962 |
-| **v5** | **YOLOv8m** | **0.744** | **0.703** | **0.723** | 0.712 | 0.310 | 7.61 GB | YOLOv8m-cls | 0.967 |
-| v6 | YOLOv8s | 0.718 | 0.688 | 0.703 | 0.701 | 0.306 | 5.07 GB | YOLOv8s-cls | 0.963 |
-| v7 | YOLO26n | 0.737 | 0.666 | 0.700 | 0.692 | 0.305 | 3.66 GB | YOLO26n-cls | 0.962 |
-| **v8** | YOLO26m | 0.716 | 0.686 | 0.701 | 0.705 | 0.308 | 11.3 GB | **YOLO26m-cls** | **0.970** |
-| v9 | YOLO26s | 0.738 | 0.684 | 0.710 | 0.721 | 0.317 | 6.05 GB | YOLO26s-cls | 0.967 |
-
-F1 = 2×정밀도×재현율/(정밀도+재현율)로 계산했습니다(로그에 없음). 탐지에는 정확도가, 분류에는 정밀도·재현율·F1이 로그에 없습니다.
-</details>
-
-### 파이프라인 동작 순서
-
-1. **식물 유무**: `layout.plants`의 O/X 고정 표를 씁니다(`presence.method: fixed`). 사진 판단(구멍 원 안 어두운 픽셀 비율)은 참고로 계산해 다르면 경고만 냅니다.
-2. **세그멘테이션**: 잎·꽃 색(HSV) 픽셀을 가장 가까운 '식물 있는 구멍'에 배정합니다.
-3. **① 봉오리 위치**: 식물 영역을 잘라 YOLOv8m으로 검출합니다(신뢰도 0.15 이상). 긴 변 200px 또는 식물 크롭의 30%보다 큰 박스는 버립니다.
-4. **② 봉오리 마스크**: FastSAM으로 박스 안 봉오리 모양을 따냅니다.
-5. **③ 등급 분류**: 봉오리 크롭을 YOLO26m-cls에 넣습니다. `not_bud`이거나 확신이 0.5 미만이면 버립니다.
-6. **④ Claude 검수**: 남은 크롭을 ③ 결과를 알려 주지 않고 Claude가 다시 판단합니다. `not_bud`이거나 확신 0.6 미만이면 버립니다.
-7. **배정 → ⑤ Claude 누락 추가**: 봉오리 마스크와 가장 많이 겹치는 식물에 배정한 뒤, 식물마다 이미 찾은 봉오리를 청록색 박스로 그린 사진을 Claude에게 보내 놓친 봉오리만 추가합니다.
-8. **식물 등급 → 카메라 합치기**: 식물별 최고 등급, 두 카메라 중 높은 등급이 최종입니다.
-9. **출력**: 3×4 표(등급 / 빈 구멍 `-` / 판단 불가 `?`), `result_buds.jpg`(칸별 봉오리 사진판), `vis_CL.jpg`·`vis_CR.jpg`, Claude 판단 내용(`vlm/`), 사용량(요청·토큰)
-
-다른 방식은 설정에서 고를 수 있습니다: `detector.type: vlm_plant`(Claude가 식물마다 직접 판단), `detector.type: yolo`(기존 YOLO 한 모델).
-
----
-
-## 2. rose_hybrid 구성
+천장 카메라 2대(CL, CR)와 작물 ID를 입력받아 작물별 모듈로 **생장 단계**와 **잎 이상 상태**를 판정하고, 두 카메라 스테레오로 **높이**를 측정해 트레이 칸별 보고서를 만듭니다.
 
 ```
-rose_hybrid/
-├── rose_hybrid.ipynb          Colab 노트북 (준비 → 보정 → 실행 → 내려받기, 학습 단계 없음)
-├── run_pipeline.py            실행 진입점 → output/<시각>/
-├── weights/
-│   ├── yolov8m_best.pt        ① 학습된 봉오리 위치 모델 (현재 기본)
-│   └── yolo26m-cls_best.pt    ③ 학습된 등급 분류 모델 (현재 기본)
-├── FastSAM-s.pt               ② 봉오리 마스크 모델
-├── ANTHROPIC_API_KEY.txt      Claude API 키 (직접 만듦 · 저장소에 없음)
-├── train_hybrid.py            (선택) 혼합형 재학습: det(봉오리 위치) / cls(등급 분류)
-├── train_detector.py          (기존 방식) YOLO 위치+등급 한 번에 학습
-├── requirements.txt
-├── configs/
-│   ├── pipeline.yaml          전체 설정 (배치·범위표, 유무 판단, 세그멘테이션, 검출기, Claude, 배정·합치기 규칙)
-│   └── holes.yaml             카메라별 구멍 중심 좌표 (보정 도구가 생성)
-├── input/                     카메라 사진 CL.jpg, CR.jpg
-├── rose_pipeline/
-│   ├── pipeline.py            전체 연결 (RosePipeline), 결과 표·봉오리 개수 표
-│   ├── layout.py              칸 이름(R행C열)·범위표·구멍 위치
-│   ├── presence.py            1단계-1: 식물 유무 (dark_cover / fixed)
-│   ├── segmentation.py        1단계-2: 식물 세그멘테이션 (nearest_pot)
-│   ├── detection.py           봉오리 검출기 (hybrid / vlm_plant / yolo / none), Claude 검수·중복 정리
-│   ├── vlm.py                 ③ 등급 분류기 (yolo / embed / Claude / cascade)
-│   ├── plant_vlm.py           Claude 화분 단위 판단, ⑤ 누락 추가
-│   ├── api_key.py             Claude API 키 읽기 + 사용법 설명
-│   ├── grading.py             2단계: 검출 → 배정 → 식물별 최고 등급
-│   ├── assignment.py          봉오리 → 식물 배정 규칙 (mask_overlap / center_in_mask / max_overlap)
-│   ├── fusion.py              두 카메라 등급 합치기 (max)
-│   ├── sources.py             이미지 입력 (file / camera)
-│   ├── visualize.py           결과 이미지·결과판·JSON 저장
-│   └── config.py              설정 읽기·경로 처리
-├── tools/
-│   ├── calibrate_colab.py     Colab에서 클릭으로 구멍 위치 보정
-│   ├── preview_holes.py       구멍 위치·빈 구멍 점수 미리보기
-│   ├── prepare_hybrid_data.py Roboflow 형식 데이터셋 → 혼합형 학습 데이터(det/, cls/)
-│   ├── mine_crops.py          실제 사진에서 분류 보강용 후보 크롭 수집
-│   ├── eval_classifier.py     val 크롭으로 분류기 평가 (혼동 행렬)
-│   └── make_vlm_examples.py   Claude 예시 사진·참고 크롭 만들기
-├── tests/
-│   ├── test_pipeline.py       합성 트레이 이미지로 전체 흐름 검증 (모델 불필요)
-│   └── test_hybrid.py         가짜 모델·가짜 Claude로 혼합형 검증 (모델·API 불필요)
-├── HYBRID.md                  혼합형 동작 원리·설정값·Claude API 사용법·모델 선정 이유
-├── PIPELINE.md                파이프라인 흐름·사용 순서·알려진 한계
-├── CODE_GUIDE.md              모듈별 코드 설명서
-└── 장미_생장단계_진행정리_20261123.pdf   진행 정리 (11/23 기준)
+preprocess ─┬─(작물 등록됨)─┬─ growth_stage ─┐  생장 단계 (작물별 모듈)
+(이미지 읽기) │               ├─ disease ──────┼─ merge ─ report
+            │               └─ height ───────┘  잎 이상 (작물별 모듈) / 높이 (공통)
+            └─(미등록 작물)── unknown_crop
 ```
 
-### 저장소에 없는 것
+> **2026-11-27 추가**
+> - **구멍(화분) 위치 자동 찾기**: 실행마다 사진에서 트레이 격자를 찾아 구멍 12개 위치를 정함 (트레이·카메라가 움직여도 됨)
+> - **빈 화분 판정**: 채도 조건 추가 (검은 덮개 = 무채색, 흙 = 갈색) → 11/27 사진 3세트 36칸 모두 맞음.
+>   11/30 식물이 자라 사진 판단이 흔들려 **식물 위치 고정 표(`presence.method: fixed`)** 로 바꿈 — 사진 판단은 경고용
+> - **스테레오 보정 관리 (A 체커보드 재보정 + B 자동 미세 조정)**: 실행 중 세로 어긋남을 B 로 자동 보정, 이력 · 되돌리기, `calib_manager.py`
+>
+> 아래 "보정 관리", "구멍 위치 자동 찾기" 참고.
 
-| 파일 | 이유 | 위치 |
-| --- | --- | --- |
-| `ANTHROPIC_API_KEY.txt` | **Claude API 키 — 공유 금지** (`.gitignore`) | 각자 만듦 (아래 3절) |
-| `dataset.zip` (1.06 GB) | GitHub 파일 크기 제한(100 MB) 초과. 재학습할 때만 필요 | 구글 드라이브 `rose_hybrid/` |
-| `dataset_v1.zip` (351 MB) | 위와 같음. 이전 데이터셋(Roboflow + 장미농장 타일) | 로컬 보관 |
-| `runs/`, `output/` | 학습·실행 결과물 | 실행 시 생성 |
-| `cls_reference/` | 등급 참고 크롭 (현재 기본 설정에서 안 씀, 데이터셋에서 다시 만듦) | 로컬 보관 |
+## 모듈
 
-`configs/holes.yaml`과 `input/` 사진은 11/14 카메라 위치 변경 후 기준입니다.
+| 모듈 | 원본 | 위치 | 하는 일 |
+|---|---|---|---|
+| 높이 (공통) | helpai-Height `stereo_pair.py` | `modules/height/`, `calibration/` | 정렬 → SGBM 시차 → 거리(cm) → 기준면(RANSAC) 대비 높이 지도. 세로 어긋남이 크면 자동 미세 조정(B) 후 다시 계산 |
+| 장미 생장 단계 | helpai-Rose_Growth `rose_pipeline` | `modules/rose_growth/` | 구멍 위치 자동 찾기 → 빈 화분 판정 → 트레이 칸 나누기 → 봉오리 검출(YOLOv8m) → 등급 분류(YOLO26m-cls, 확신 0.8 미만은 Claude 가 다시 판단 = cascade) → Claude 검수·누락 추가 |
+| 장미 이상 상태 | helpai-Rose_Disease `leafdx` (`rose_leaf_colab_keyfile.ipynb`) | `modules/rose_disease/` | 잎 탐지 → 잎별 상태 분류 → VLM 재확인 (켜져 있음) |
 
----
+각 모듈의 원본 코드는 거의 그대로 두고, `adapter.py` 가 그래프와 연결합니다. 원본에서 바꾼 곳은 경로 기준(프로젝트 루트)과 API 키 위치(`secrets/`)뿐입니다.
 
-## 3. 사용법
+**병합 기준은 트레이 칸(R1C1 ~ R3C4)** 입니다.
+- 생장 단계: 칸별 최종 등급 (두 카메라 중 높은 등급)
+- 높이: 스테레오 왼쪽 카메라에서 그 칸 식물 마스크 영역의 상위 5% 높이
+- 잎 이상: 카메라별 잎 박스 중심이 그 카메라의 칸 식물 마스크 안에 있으면 그 칸의 잎
 
-### Claude API 키 (먼저 준비)
+**판정** (`config/rules/A.yaml`): 칸마다 정상 · 주의 · 위험을 정하고, 종합 상태는 가장 나쁜 칸 (빈 칸 제외).
+- 주의: 이상 잎 1장 이상, UNKNOWN(판단 보류) 잎이 있음, 또는 높이가 단계별 정상 범위 밖
+- 위험: 한 칸의 이상 잎이 `critical_leaf_count`(3) 이상. 두 카메라가 같은 잎을 찍을 수 있어 **카메라별로 센 값 중 큰 값**을 씀
+- VLM 재확인 판정을 잎 상태에 반영한 뒤 판정합니다 (`alerts.vlm_apply`, `[]` 이면 참고용으로만 저장)
+  - `FALSE_ALARM`(모델은 병, VLM 은 정상) → 정상(FRESH)
+  - `MISSED`(모델은 정상, VLM 은 병) · `OTHER_CLASS`(둘 다 병, 종류가 다름) → VLM 이 본 병
+  - `NOT_A_LEAF`(잎이 아님) → 판정에서 뺌
 
-Claude 검수(④)·누락 추가(⑤)는 Claude API를 씁니다. **11/23부터 키를 직접 입력하지 않고 파일에서 읽습니다.**
+## 설치
 
-1. [console.anthropic.com](https://console.anthropic.com) → API Keys에서 키(`sk-ant-...`)를 발급합니다. 사용량만큼 요금이 나갑니다(11/19 사진 기준 약 20번 요청/실행).
-2. `rose_hybrid/` 폴더에 `ANTHROPIC_API_KEY.txt`를 만들고 **키 한 줄만** 넣습니다.
-3. 파일이 없으면 `ANTHROPIC_API_KEY` 환경 변수를 씁니다. Claude 없이 모델만 쓰려면 `configs/pipeline.yaml`에서 `review: false`, `add_missed: false`로 바꿉니다(키 불필요).
-
-자세한 설명은 [`rose_pipeline/api_key.py`](rose_hybrid/rose_pipeline/api_key.py) 맨 위에 있습니다. **키 파일은 깃에 올리거나 공유하지 마세요.**
-
-### Colab (권장)
-
-1. `rose_hybrid` 폴더에 `ANTHROPIC_API_KEY.txt`를 넣고 구글 드라이브 **내 드라이브** 바로 아래에 올립니다.
-2. `rose_hybrid.ipynb`를 Colab으로 열고 위에서부터 셀을 실행합니다. GPU는 없어도 됩니다.
-
-| 셀 | 하는 일 |
-| --- | --- |
-| 0 | 드라이브 연결, `ultralytics`·`anthropic` 설치, 모델 파일·API 키 확인 |
-| 1~3 | 입력 사진 확인, 구멍 위치 보정(처음 1회), 빈 구멍 점수 확인 |
-| 4 | 1단계만 실행 (검출 모델 없이) |
-| 5 | 전체 실행 (학습된 모델 바로 적용) → `result_buds.jpg`, `table.txt`, `vis_*.jpg`, `vlm/` |
-| 6 | 결과 내려받기 |
-
-### 로컬 실행
-
-```bash
-pip install -r requirements.txt
-
-# 합성 이미지 테스트 (모델·API 불필요)
-python tests/test_pipeline.py
-python tests/test_hybrid.py
-
-# 1단계만 (검출 모델 없이, 모든 식물 = grade_zero)
-python run_pipeline.py --no-detector
-
-# 전체 실행 (weights/ 의 학습된 모델 사용)
-python run_pipeline.py                        # input/CL.jpg, input/CR.jpg
-python run_pipeline.py --CL a.jpg --CR b.jpg  # 사진 직접 지정
-
-# 분류 모델 평가 (val 크롭)
-python tools/eval_classifier.py --backend yolo
-
-# (선택) 재학습 — dataset.zip 필요, GPU 권장. 결과 best.pt 를 weights/ 로 복사하고 설정 변경
-python tools/prepare_hybrid_data.py --data-root <dataset.zip 푼 폴더> --out hybrid_data
-python train_hybrid.py det --data hybrid_data --device 0   # 시작 가중치 weights/yolov8m.pt (없으면 자동 다운로드)
-python train_hybrid.py cls --data hybrid_data --device 0   # 시작 가중치 weights/yolo26m-cls.pt (없으면 자동 다운로드)
+```powershell
+uv sync
+uv sync --extra web     # 보정 스튜디오(React 화면 + FastAPI 서버)까지. 화면 빌드에 Node.js LTS 필요
 ```
 
-### 결과 파일 (`output/<시각>/`)
+## API 키 (Claude)
+
+`secrets/ANTHROPIC_API_KEY` 파일에 키 한 줄(`sk-ant-...`)을 넣으세요. 메모장에서 `.txt` 가 붙어도 됩니다. 이 폴더는 git 에 올라가지 않습니다.
+
+- 생장 단계: 키가 있으면 원본 설정대로 Claude 검수·누락 추가를 쓰고, 등급은 `cls_backend: cascade` 로 YOLO26m-cls 확신이 `cascade_below`(0.8) 미만인 봉오리만 Claude 가 다시 정합니다 (`yolo` 로 바꾸면 YOLO 만). 키가 없으면 그 단계를 끄고 YOLO 결과만 씁니다 (보고서 경고에 표시). Claude 에게는 `weights/rose/growth/vlm_examples/<클래스>/` 의 예시 사진(not_bud, grade_one ~ grade_four 각 3장)을 함께 보냅니다 (`vlm.examples_per_class: 3`).
+- 잎 이상 VLM 재확인: **켜져 있습니다** (`config/crops.yaml` 의 `disease.vlm.enabled`). 이상 · UNKNOWN 잎 전부와 정상 잎 5장을 사진마다 최대 40장까지 Claude 에게 다시 묻습니다. 장미 샘플 1회 약 $0.28. 키가 없으면 이 모듈이 실패하니 `enabled: false` 로 끄세요. VLM 의 판정 · 증상 · 이유는 `crop_data.json` 에 저장되고, VLM 판정으로 상태가 바뀐 잎은 보고서의 "VLM 재확인으로 바뀐 잎" 표에 나옵니다 (모델 판정과 함께). 보고서의 "잎 상태" 칸은 VLM 반영 후 개수입니다 (VLM 적용 전 개수는 `crop_data.json` 의 `model_counts`).
+
+## 실행
+
+```powershell
+uv run python scripts/run.py --crop A --CL data/samples/rose_CL.jpg --CR data/samples/rose_CR.jpg --out out/run
+```
+
+`--out` 을 주면 `out/run/<시각>/` 에 `report.md`, `crop_data.json`, 모듈별 시각화(`growth/`, `disease/`, `height/`)가 저장됩니다.
+구멍 자동 찾기 확인 그림은 `growth/holes_<카메라>.jpg` 입니다.
+
+사진 파일 대신 **카메라 API 의 최신 동시 촬영 쌍**으로 실행할 수도 있습니다 (`config/crops.yaml` 의 `camera_api`, 토큰은 `LEAFDX_API_TOKEN` 또는 `secrets/SMARTCUBE_API_TOKEN`).
+
+```powershell
+uv run python scripts/run.py --crop A --from-api --out out/run
+uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00 --out out/run
+```
+
+받은 사진은 결과 폴더(`--out` 이 없으면 `out/api_inputs/<시각>/`)에 `input_CL.jpg`, `input_CR.jpg`, `input_api.json`(쌍 번호 · 촬영 시각)으로 남습니다. `--from-api` 와 `--CL/--CR` 는 함께 쓸 수 없고, `--since` 는 `--from-api` 와만 씁니다. 최근 3일 안에서 가장 새 쌍을 씁니다.
+
+### 높이 모듈 켜기 · 끄기
+`config/crops.yaml` 의 `height.enabled: false` 면 높이 모듈을 건너뜁니다 (높이 계산 · 보정 파일 확인 · 자동 미세 조정 B 모두 안 함).
+칸별 높이는 "-", 높이 범위 판정은 하지 않고, 보고서 "실행 모듈" 에 `높이 끔` 으로 나옵니다 (실패는 `높이 X`).
+설정을 바꾸지 않고 이번 실행만 바꾸려면 `--no-height` / `--height`:
+
+```powershell
+uv run python scripts/run.py --crop A --from-api --no-height --out out/run
+```
+
+## 설정 파일
 
 | 파일 | 내용 |
-| --- | --- |
-| `result_buds.jpg` | 최종 결과판. 칸마다 최종 등급과 배정된 봉오리 사진, Claude 요약 |
-| `vis_CL.jpg`, `vis_CR.jpg` | 카메라 사진 위 식물 마스크, 구멍(빨강 = 식물, 파랑 = 빈 구멍), 봉오리 박스·마스크 윤곽, 칸 등급. `+VLM` = Claude가 추가한 봉오리, `(cls Gx)` = 검수가 바꾸기 전 ③ 등급 |
-| `table.txt` | 3×4 표 + 칸별·카메라별 봉오리 개수 + Claude 판단 표 |
-| `result.json` | 칸별 유무 점수, 카메라별 등급, 봉오리 목록(등급·확신·③ 등급 `cls_class`·`added_by`) |
-| `vlm/` | Claude에 실제로 보낸 식물 사진 + 답 |
-| `masks/` | 카메라·칸별 식물 마스크 |
+|---|---|
+| `config/crops.yaml` | 카메라 이름·스테레오 좌우, 높이 모듈 설정, 보정 관리(`height.autocalib`), 카메라 API(`camera_api`), 작물 레지스트리 |
+| `config/rules/A.yaml` | 장미 등급 라벨·정상 높이 범위, 잎 이상 유형별 심각도, 경고 기준, VLM 판정 반영 (`vlm_apply`) |
+| `config/rose/growth.yaml`, `holes_CL.yaml`, `holes_CR.yaml` | 생장 단계 원본 설정 (트레이 배치, 구멍 자동 찾기 `holes_auto`, 빈 화분 판정, 검출·등급·Claude 검수). `holes_<카메라>.yaml` 은 카메라별 저장된 구멍 좌표 (자동 찾기 실패 때 사용, 출발점 · 간격 기준). 12/1 에 `holes.yaml` 한 파일에서 나눔 |
+| `config/rose/disease.json` | 잎 이상 원본 설정 (잎 탐지·분류 임계값) |
+| `config/stereo/stereo_calib.npz` | 지금 쓰는 스테레오 보정. 2026-11-30 실제 체커보드 21쌍으로 재보정 (간격 36.5mm, 줄자 58cm 기준). 처음 보정은 2026-11-11 체커보드 33쌍 (간격 33.3mm) |
+| `config/stereo/history/` | 보정 이력 (`current.json` = 지금 버전). 지금은 11/30 A `20261130T130852_A`. 40mm 로 맞춘 `20261130T114817_A`, 11/27 B, 처음 보정도 남아 있어 `calib_manager.py rollback --to <ID>` 로 되돌릴 수 있음 |
 
-### 주요 설정 (`configs/pipeline.yaml`)
+자주 바꾸는 값
 
-| 항목 | 기본값 | 뜻 |
-| --- | --- | --- |
-| `layout.coverage` | 모든 칸 `CL,CR` | 각 칸을 어느 카메라로 판단할지 |
-| `presence.method` | `fixed` | `layout.plants`의 O/X 표 사용. `dark_cover` = 사진에서 판단 |
-| `grading.detector.type` | `hybrid` | `hybrid` / `vlm_plant` / `yolo`(기존) / `none` |
-| `grading.detector.weights` | `weights/yolov8m_best.pt` | ① 위치 모델 |
-| `grading.detector.conf` | 0.15 | ① 위치 신뢰도 하한 |
-| `grading.detector.max_box_px` | 200 | 이보다 긴 박스는 버림 |
-| `grading.detector.cls_weights` | `weights/yolo26m-cls_best.pt` | ③ 등급 모델 |
-| `grading.detector.cls_conf` | 0.5 | ③ 분류 확신 하한 |
-| `grading.detector.review` / `review_conf` | `true` / 0.6 | ④ Claude 검수 |
-| `grading.detector.add_missed` | `true` | ⑤ Claude 누락 추가 |
-| `grading.detector.vlm.api_key_file` | `ANTHROPIC_API_KEY.txt` | Claude API 키 파일 |
-| `grading.assignment` | `mask_overlap` | 봉오리 → 식물 배정 규칙 |
-| `grading.fusion` | `max` | 두 카메라 합치기 규칙 |
+| 하고 싶은 것 | 파일 | 항목 |
+|---|---|---|
+| 잎 분류 모델 바꾸기 | `config/crops.yaml` | `disease.cls_weights` (지금 `leaf_cls_yolov8m_du.pt`) |
+| 잎 이상 VLM 켜기 · 끄기 | `config/crops.yaml` | `disease.vlm.enabled` |
+| 생장 등급을 누가 정하나 | `config/rose/growth.yaml` | `grading.detector.cls_backend` (`cascade` 지금 / `yolo` / `vlm`), `cascade_below` (0.8) |
+| 빈 화분 판정 방식 | `config/rose/growth.yaml` | `presence.method` — 지금 `fixed` (아래 표대로). `dark_cover` = 사진으로 판단 |
+| 빈 화분 사진 판단 기준 | `config/rose/growth.yaml` | `presence.dark_v_max` (110), `presence.dark_s_max` (100), `presence.empty_ratio` (0.275) — 구멍 원 안에서 명도 110 이하·채도 100 이하인 픽셀 비율의 두 카메라 평균이 이 값 이상이면 빈 칸. `fixed` 일 때는 표와 다르면 보고서에 경고 |
+| 구멍 위치 자동 · 고정 | `config/rose/growth.yaml` | `holes_auto.mode` (지금 `fixed` = 저장된 위치 그대로 / `auto` = 실행마다 밝기로 찾음), 통과 기준 `holes_auto.min_score` (1.25), 사진 밖 띠 `holes_auto.off_image_dark` (true), 원 크기 `radius_ratio` (0.25) |
+| 구멍 위치 Claude 로 다듬기 (점검용) | `config/rose/growth.yaml` | `holes_vlm` (model, effort), 실행: `find_holes.py --vlm [--write]` |
+| 높이 모듈 켜기 · 끄기 | `config/crops.yaml` | `height.enabled` (true / false), 이번 실행만: `run.py --no-height` / `--height` |
+| 실행 중 자동 보정(B) 켜기 · 끄기 | `config/crops.yaml` | `height.autocalib.in_pipeline` |
+| 식물 있는 칸 (지금 사용) | `config/rose/growth.yaml` | `layout.plants` (O / X, 지금 `XOXO / OXOX / XOXO`, R2C2 유리 용기 = X). **화분을 옮기면 고칠 것** |
+| 위험 기준 · 심각도 | `config/rules/A.yaml` | `alerts.critical_leaf_count`, `anomalies.<유형>.severity` |
 
-자세한 설명은 [`rose_hybrid/HYBRID.md`](rose_hybrid/HYBRID.md)에 있습니다.
+### 스테레오 좌우 주의
 
----
+2026-11-30 재보정에서 `stereo_calib.npz` 의 왼쪽 = **CUBE001-C1 = CL** 로 나와 `cameras.stereo_left: CL` 로 바꿨습니다 (시차 +70px).
+11/11 보정 때는 CR(C2) 이 왼쪽이었습니다 — 11/27 사진에서 "좌우 바뀜" 으로 나온 것과 같은 변화입니다.
+보고서에 "정렬 후 세로 어긋남" 경고가 나오면 카메라가 움직였거나 좌우가 바뀐 것이니 다시 보정하세요.
 
-## 4. 진행 정리 (기준일 2026-11-23)
+## 보정 관리 (A 체커보드 재보정 + B 자동 미세 조정)
 
-원본: 「장미 잎 생장 탐지 모델 진행 - 이지후」(2026-10-15 ~ 2026-11-12) + 데이터 보강 + VLM 적용(11/14~11/20) + 학습 모델 적용(11/23).
-전체 내용은 [진행 정리 PDF](rose_hybrid/장미_생장단계_진행정리_20261123.pdf)에 있습니다.
+```
+실행마다 상태 확인 (세로 어긋남)
+   정상 ≤ 2px ─────────────────────────────▶ 그대로
+   어긋남 ──▶ B 자동 미세 조정 ── 검증 통과 ──▶ 새 버전 저장·교체, 높이 다시 계산
+                                 └ 실패 ─────▶ 보고서에 "체커보드 재보정(A) 필요" 안내
+   좌우 바뀜 (시차 음수) ─────────────────────▶ cameras.stereo_left/right 바꾸라고 안내
+```
 
-> 📌 **요약**: 판단 구조(식물 구분 → 봉오리 등급 → 식물별 최고 등급)는 완성했습니다.
-> 11/23 현재 **YOLOv8m(탐지) + YOLO26m-cls(분류)** 학습 모델에 **Claude 검수·누락 추가**를 더해 실행합니다.
-> 11/19 사진 결과는 R1C1 = grade_three, R1C3 = grade_one, R2C4 = grade_one, 나머지 식물 grade_zero입니다.
-> 남은 과제는 다음과 같습니다.
-> - **G2~G4 분류 정확도** (재현율 0.42~0.63)
-> - **분류 모델 성능 비교 보강** (정확도만 비교함), 다른 모델과의 비교
-> - **정답 있는 트레이 사진으로 정량 평가**, 봉오리가 많은 시기 사진으로 검증
+| | A. 체커보드 재보정 | B. 자동 미세 조정 |
+|---|---|---|
+| 고치는 것 | 렌즈 특성(K, D) + 두 카메라 자세 전부 + 간격 | 오른쪽 카메라가 **제자리에서 돈 양**만 (렌즈 특성·간격은 A 값 유지) |
+| 필요한 것 | 체커보드를 여러 위치·각도로 동시 촬영 (6쌍 이상) | 평소 작물 사진 쌍 (사람 손 필요 없음) |
+| 언제 | 설치, 해상도·렌즈 변경, B 실패 | 카메라가 살짝 밀렸을 때 (파이프라인이 자동으로) |
 
-### 2026-11-23 · 노트북 5번에서 사용할 모델 선정 + API 사용 방법 변경
+**B 가 맞추는 회전과 못 맞추는 회전**
+- 끄덕임(간격 축 둘레)·기울어짐(광축 둘레)은 세로 어긋남으로 바로 보여서 사진만으로 맞춥니다.
+- 좌우 돌아감(세로 축 둘레, yaw)은 세로 어긋남에 거의 안 보이고 **거리만** 바꿉니다 (1° ≈ 시차 11px).
+  세 회전을 한꺼번에 풀면 세로 어긋남은 0 이 되지만 큐브 거리가 56.7cm → 82cm 로 틀어지는 것을 확인했습니다.
+  그래서 좌우 돌아감은 **거리 기준**(보정이 맞을 때 잰 트레이 거리, 또는 줄자 실측)이 있을 때만 그 거리에 맞춥니다.
+  → A 를 한 직후 `set-reference` 로 기준을 기록해 두세요.
 
-- **적용 내용**
-    - 사용할 모델: **YOLOv8m(탐지) + YOLO26m-cls(분류)** — 선정 이유는 [1절](#모델-선정-이유-2026-11-23)
-    - API 사용 방법 변경: **직접 입력 → 파일로 읽기** (`ANTHROPIC_API_KEY.txt`)
-- **결과**: `20261123T160536.zip` (`output/20261123T160536`)
+**보정 이력**: `config/stereo/history/` 에 버전(id, 출처 A/B/initial, 세로 어긋남, 거리 기준)이 쌓이고,
+지금 쓰는 파일은 그대로 `config/stereo/stereo_calib.npz` 입니다. 언제든 `rollback` 으로 되돌립니다.
 
-  | 단계 | 개수 |
-  | --- | --- |
-  | ① 위치 후보 | 19 |
-  | ③ 등급 통과 | 12 |
-  | ④ Claude 검수 | 6개 같은 등급으로 남김 · 6개 버림 |
-  | ⑤ Claude 누락 추가 | 1개 (R2C4, CR) |
-  | 최종 봉오리 | 6개 (R1C1 2 · R1C3 2 · R2C4 2) |
-  | Claude 요청 | 20번 |
+```powershell
+uv run python scripts/height/calib_manager.py status
+uv run python scripts/height/calib_manager.py check --pair data/samples/rose_CL.jpg data/samples/rose_CR.jpg
+uv run python scripts/height/calib_manager.py auto --pair data/samples/rose_CL.jpg data/samples/rose_CR.jpg --dry-run
+uv run python scripts/height/calib_manager.py auto --from-api --n 3
+uv run python scripts/height/calib_manager.py checkerboard --since 2026-11-27T10:00 --square 24.2
+uv run python scripts/height/calib_manager.py checkerboard --zip 체커보드.zip --square 24.2
+uv run python scripts/height/calib_manager.py checkerboard --dir out/calib_20261130 --square 24.2 --keep-intrinsics --baseline-mm 36.5
+uv run python scripts/height/calib_manager.py set-reference --from-api --n 1
+uv run python scripts/height/calib_manager.py rollback
+```
 
-  | 칸 | CL | CR | 최종 등급 |
-  | --- | --- | --- | --- |
-  | R1C1 | G3 | G3 | grade_three |
-  | R1C3 | G1 | G1 | grade_one |
-  | R2C4 | G1 | G1 (+VLM) | grade_one |
-  | R2C2 · R3C1 · R3C3 | 없음 | 없음 | grade_zero |
-  | 나머지 6칸 | | | empty |
+- `--pair CL.jpg CR.jpg` 는 파이프라인 카메라 이름 순서입니다. 스테레오 좌우는 `cameras.stereo_left/right` 로 자동 배치됩니다.
+- `--from-api` 는 스마트큐브 서버에서 두 ESP32-CAM 의 동시 촬영(pair) 사진을 받습니다 (`config/crops.yaml` 의 `camera_api`).
+  토큰은 환경 변수 `LEAFDX_API_TOKEN` 또는 `secrets/SMARTCUBE_API_TOKEN` 파일 (git 에 안 올라감).
+- A 의 사진은 세 가지로 넣습니다: `--since`(API 에서 받기), `--dir`(L_NN.jpg / R_NN.jpg 폴더), `--zip`(체커보드 사진 ZIP).
+  `--zip` 은 압축을 풀고 (`calibration/zip_pairs.py`)
+  - 카메라: 파일 이름(없으면 폴더 이름)의 카메라 SN(`CUBE001-C1`), `CL`/`CR`, `C1`/`C2`, `left`/`right`, `L`/`R` 로 판정 → `stereo_left` 카메라가 L
+  - 짝: ① 사이드카 `<이름>.json` 의 `request_id` ② 카메라 표시만 다른 같은 이름 (`CL_03.jpg` ↔ `CR_03.jpg`, `left/01.jpg` ↔ `right/01.jpg`) ③ 이름 속 촬영 시각(`20261129_163544…`)이 2초 안
+  - 짝 결과 요약이 출력되고(`--verbose` 면 쌍별 목록), 짝이 6쌍 미만이면 이유(카메라를 모르는 사진 / 짝 없는 사진 예시)와 함께 멈춥니다. 좌우가 반대로 붙어도 계산에서 바로잡습니다.
+- 확인 그림(평행화 전후 + 가로선)은 `out/calib/<시각>/` 에 저장됩니다.
+- 테스트는 운영 중 바뀌는 보정 대신 처음 보정의 복사본(`tests/data/stereo_calib_ref.npz`)을 씁니다.
+- 설정: `config/crops.yaml` 의 `height.autocalib` (파이프라인 안 자동 실행 `in_pipeline`, 기준값, B 검증 기준).
+- A 는 원본 도구(`collect_pairs.py`, `stereo_calibrate.py`)를 그대로 실행하고, 결과를 검증(세로 어긋남 ≤ 1.5px,
+  쌍 6개 이상, 간격 변화 10% 이내, 렌즈를 새로 계산했으면 초점거리 변화 20% 이내)한 뒤 이력에 넣습니다. 실패하면 이유를 알려 주고 지금 보정은 그대로 둡니다.
+- `--keep-intrinsics`: 렌즈 특성(K, D)을 지금 보정 값으로 고정하고 쌍마다 solvePnP 로 두 카메라 자세만 계산합니다 (`stereo_calibrate.py --intrinsics`).
+  보드를 바닥에 눕혀서만 찍으면 초점거리가 틀리게 나오기 때문입니다 (11/30: 604px → 72px). 렌즈까지 새로 계산하려면 보드를 30° 정도 기울인 사진도 찍으세요.
+- `--baseline-mm`: 계산된 카메라 간격이 이 값이 되도록 칸 크기를 비례로 바꿔 한 번 더 계산합니다 (간격 변화 검사 생략).
+  거리는 간격에 비례하므로 **줄자로 잰 카메라 → 바닥 거리에 맞는 간격**을 넣는 것이 가장 정확합니다.
+  이력에 `baseline_from_photos_mm`(사진 값), `baseline_forced_mm`, `square_effective_mm`(계산에 쓴 칸)이 남습니다.
 
-  분류 모델 val 평가(크롭 2,169장): 정확도 95.0%, 재현율 not_bud 0.99 · G1 0.98 · **G2 0.42 · G3 0.58 · G4 0.63**
-- **한계**
-    1. 분류 모델의 성능 비교 미흡 (정확도만 비교)
-    2. 다른 모델과의 비교 미흡
+### 2026-11-30 실제 체커보드 A
+- 사진: 카메라 서버의 체커보드 동시 촬영 중 보드가 두 사진 모두에서 잡힌 21쌍 (`out/calib_20261130`, 칸 24.2mm, L = CUBE001-C1).
+- 보드를 눕혀만 찍어 렌즈를 새로 계산하면 실패 → `--keep-intrinsics` 로 세로 어긋남 0.073px.
+- 칸 24.2mm 로는 간격 35mm, 직접 잰 간격은 40mm 로 서로 맞지 않아, 줄자로 잰 카메라 → 바닥 **58cm** 에 맞춰 `--baseline-mm 36.5`
+  (바닥 보드 계산 거리 57.8 ~ 58.0cm). 11/29 트레이 사진 세로 어긋남 0.35px.
+- 다음: 트레이 사진으로 `set-reference --from-api` 기록, 높이를 아는 물체로 확인. `data/samples` 장미 사진은 예전 배치라 새 보정과 맞지 않습니다.
 
-### 카메라 시야와 식물 위치
+## 구멍 위치 자동 찾기
 
-| 카메라 시야 | 1열 | 2열 | 3열 | 4열 |
-| --- | --- | --- | --- | --- |
-| 1행 | CR/CL | CR/CL | CR/CL | CR/CL |
-| 2행 | CR/CL | CR/CL | CR/CL | CR/CL |
-| 3행 | CR/CL | CR/CL | CR/CL | CR/CL |
+트레이 직사각형 + 3×4 격자를 사진에 통째로 맞춥니다: 트레이 안은 어둡고, 바깥 띠는 밝은(은색 반사판) 쪽으로.
+잎·꽃·전선(채도 높은 픽셀)은 점수에서 빼므로 화분이 잎에 가려도 찾습니다. 설정은 `config/rose/growth.yaml` 의 `holes_auto`.
 
-10/15에는 4열을 CR만, R3C1을 CL만 봤습니다. 카메라 위치를 바꾼 뒤 모든 칸을 두 카메라가 봅니다.
+- 구멍 위치 파일은 카메라마다 하나: `growth.yaml` 의 `holes_file: {CL: config/rose/holes_CL.yaml, CR: config/rose/holes_CR.yaml}` (12/1 에 `holes.yaml` 에서 나눔, 값은 11/11 배치 그대로).
+  예전처럼 `holes_file: config/rose/holes.yaml` 한 파일(`{CL: .., CR: ..}`)도 됩니다. 아래의 `holes.yaml` = 이 카메라별 파일.
+- **지금은 `mode: fixed`** (12/1): 실행마다 찾지 않고 `holes_CL.yaml` / `holes_CR.yaml` 을 그대로 씁니다. 이 두 파일은 12/1 `find_holes.py --vlm` 결과
+  (`out/holes/20261201_144648`, 실제 화분과 평균 16~17px). 트레이 · 카메라를 옮기면 `--from-api --vlm` 으로 다시 정해 저장하세요.
+  fixed 에서는 '트레이·카메라 이동' 경고와 `growth/holes_<카메라>.jpg` 가 나오지 않으니, 옮긴 뒤에는 `growth/<시각>/vis_<카메라>.jpg` 의 칸 원을 확인하세요.
+- `mode: auto` 이면 실행마다 찾아서 쓰고, 실패하면 `holes.yaml` 로 대신하며 보고서에 경고합니다.
+- `holes.yaml` 과 간격의 25% 넘게 다르면 "트레이·카메라가 움직였음" 경고 (자동 위치는 계속 사용).
+- 확인 그림: `out/run/<시각>/growth/holes_<카메라>.jpg` (빨강 = 트레이 테두리, 청록 = 구멍).
+- 가정: R1C1 = 사진 왼쪽 위. 트레이를 180° 돌려 넣으면 칸 번호가 바뀌니 트레이에 방향 표시를 해 두세요.
+- 간격 잡기: 트레이 한쪽 바깥이 검은 전선·벽이면 밝기만으로는 그 변 위치가 정해지지 않아 간격이 작게 잡힐 수 있습니다
+  (CL2/CR2 에서 가로 간격 5% 작음 → 4열 원이 화분 왼쪽으로 빠짐). 그래서 `holes.yaml` 간격과 다를수록 점수를 깎습니다
+  (`pitch_prior_weight: 3.0`, 세로/가로 비 1 에서 벗어남은 `aspect_weight: 0.5`).
+  **카메라 높이를 바꾸면** 간격 자체가 바뀌므로 `pitch_prior_weight: 0` 으로 `find_holes.py --write` 를 실행해 `holes.yaml` 을 새로 만든 뒤 3.0 으로 되돌리세요.
+- 사진 밖으로 나간 띠: 바깥 띠가 사진 밖으로 나가면 그 부분을 '밝지 않음'으로 셉니다 (`off_image_dark: true`, 12/1).
+  예전처럼 빼고 세면 격자를 사진 가장자리 밖으로 밀어 나쁜 변(전선 · 팬 앞)을 피하는 쪽이 점수가 높아져, 12/1 CL 이
+  0.6칸 왼쪽으로 밀렸습니다 (R1C1 이 트레이 밖 투명 컵 위). 점수가 조금씩 낮아져 통과 기준 `min_score` 를 1.4 → 1.25 로.
+- **한계 (12/1)**: 잎이 무성하고 투명 컵 · 유리 용기 · 페트병이 놓인 트레이는 "안은 어둡고 바깥은 밝다" 가 맞지 않아,
+  맞는 위치의 점수가 틀린 위치보다 낮게 나옵니다. 12/1 CL3/CR3 실제 화분 중심과의 평균 거리(화분 간격 약 260px):
 
-| 식물 위치 | 1열 | 2열 | 3열 | 4열 |
-| --- | --- | --- | --- | --- |
-| 1행 | O | X | O | X |
-| 2행 | X | O | X | O |
-| 3행 | O | X | O | X |
+  | | `off_image_dark: false` (예전) | `true` (지금) | `find_holes.py --vlm` |
+  |---|---|---|---|
+  | CL | 155px (0.6칸) | 51px | 16px |
+  | CR | 37px | 104px (0.4칸) | 17px |
 
-### 등급 기준 (작업자 4, 11/14 반영)
+  `off_image_dark` 는 CL 을 고치지만 CR 은 오히려 나빠집니다 (처음에 'CR 도 바로잡음' 이라고 했던 것은 잘못 본 것).
+  이런 트레이는 **`--vlm` 으로 위치를 정해 저장하고 `holes_auto.mode: fixed`** 로 쓰는 것을 권합니다.
+- `--vlm` (Claude 로 다듬기, `rose_pipeline/hole_vlm.py`): 밝기로 찾은 격자(실패하면 저장된 위치)에서 출발해 후보 격자 9개씩
+  3단계(이동 · 간격 → 좌우 · 위아래 → 미세)로 그림을 보여 주고 가장 잘 맞는 번호를 고르게 합니다. 좌표는 코드가 만들고 Claude 는 고르기만.
+  카메라마다 요청 3번 (12/1 CL3/CR3: 6번에 입력 약 5.3만 토큰). 파이프라인 실행 때는 쓰지 않는 점검용입니다.
+  결과: `out/holes/<시각>/holes_<카메라>_vlm.jpg`(확인 그림), `vlm_<카메라>/`(후보 그림, 고른 것은 `_pick`), `vlm_<카메라>.json`(단계별 답 · 위치).
+  설정은 `growth.yaml` 의 `holes_vlm` (model, effort medium). 확인용 샘플 `data/samples/CL3.jpg`, `CR3.jpg`.
 
-| 등급 | 이름 | 기준 |
-| --- | --- | --- |
-| grade_one | 닫힌 봉오리 | 꽃잎이 꽉 말려 있고 끝이 뾰족함. 초록 꽃받침이 감쌈. 색이 거의 안 보이는 초록 봉오리도 1등급 |
-| grade_two | 피기 시작 | 꽃받침이 젖혀지고 바깥 꽃잎 1~2장이 벌어지기 시작 |
-| grade_three | 반쯤 핌 | 바깥 꽃잎 여러 장이 컵 모양으로 벌어짐. 가운데 소용돌이 심이 남음 |
-| grade_four | 만개 | 꽃잎이 납작하게 다 펼쳐짐. 심이 거의 안 보임 |
+```powershell
+uv run python scripts/rose_growth/find_holes.py --CL data/samples/CL1.jpg --CR data/samples/CR1.jpg
+uv run python scripts/rose_growth/find_holes.py --CL ... --CR ... --write     # 성공한 카메라 파일만 갱신 (이전 파일 백업)
+uv run python scripts/rose_growth/find_holes.py --CL data/samples/CL3.jpg --write   # holes_CL.yaml 만 갱신
+uv run python scripts/rose_growth/find_holes.py --from-api --vlm               # Claude 로 다듬기 → 확인 그림 보기 (요금 발생)
+uv run python scripts/rose_growth/find_holes.py --from-api --vlm --write       # 다듬은 위치로 저장 (이전 파일 .bak)
+```
 
-### 진행 경과
+### 2026-11-27 사진(CL1, CR1)로 확인한 것
+- 구멍: 두 카메라 모두 찾음. `holes.yaml` 보다 간격의 약 40% 어긋나 있었음 (트레이·카메라 이동).
+  자동 위치로 바꾸자 빈 화분 판정 오류가 6칸 → 3칸. 남은 3칸은 흙이 많이 보이는 식물 칸을 '어두움 = 빈 칸' 으로 본 것.
+- 빈 화분 판정: 검은 덮개는 무채색, 흙은 갈색 기운이 있어 `presence.dark_s_max`(채도 조건)를 추가.
+  `dark_v_max 110 / dark_s_max 100 / empty_ratio 0.25`, 원 반지름 `radius_ratio 0.25` 로 사진 3세트 36칸 모두 맞음
+  (식물 칸 최고 0.22, 빈 칸 최저 0.28. 예전 100 / 채도 조건 없음 / 0.30 은 0.44 와 0.40 으로 겹침.
+  간격 보정 후 원이 화분에 정확히 맞자 반지름 0.3 은 흙·화분 벽까지 덮어 0.25 / 0.26 으로 거의 붙어서 0.25 로 줄임).
+- 보정: 그때 좌우(CR = 왼쪽)로는 시차가 음수, 바꾸면 세로 어긋남 36px → **좌우가 바뀌었고 카메라도 크게 움직임**.
+  `calib_manager.py check` 가 이것을 "좌우 바뀜" 으로 알려 줬고, 11/30 체커보드 재보정(A)으로 해결 (위 "2026-11-30 실제 체커보드 A").
 
-| 날짜 | 단계 | 내용 | 결과 |
-| --- | --- | --- | --- |
-| 10/15 | ① 초기 버전 | CL/CR 사진, 자동 유무 판단 | 동작은 하지만 식물끼리 분리가 안 됨 |
-| 10/15 | ② 식물 분리 대안 | 가지치기 / 격벽 설치 | 가지치기는 시기상조, 격벽은 광량 부족으로 폐기 |
-| 10/15 | ③ 화분 위치 고정 | `presence.method: fixed` | 유무 판단은 정확. 배경을 **G4로 크게 오탐지** |
-| 11/02 | ④ 학습 데이터 증가 | Roboflow 사진 추가 | G4 오탐지 지속 |
-| 11/02 | ⑤ 실제 사진 추가 | 생육 사진 143장 라벨링 → 데이터셋 v3 | 아래 데이터 보강 참고 |
-| 11/02 | ⑥ 최신 결과 | 새 CL/CR 카메라 사진 | G4 오탐지 사라짐. 좌측 식물 영역 미인식, 케이블 G1 오탐지 |
-| 11/12 | ⑦ 새 데이터셋 + 혼합형 | new_MR_growth 데이터셋, 혼합형 학습·실행 | R1C1 = G3, R2C4 = G1, 배경 오탐지 없음 |
-| 11/14 | ⑧ VLM 등급 분류 옵션 | ③ 분류를 yolo / vlm / cascade 중 선택, 등급 기준 반영 | 잎을 G1으로 잡는 문제 확인 → VLM 검토 |
-| 11/14 | ⑨ 설정 정리 | 식물 유무 fixed, 구멍 좌표·입력 사진 최신화 | 12개 구멍 원이 화분 중심에 맞음 |
-| 11/16 | ⑩ 화분 단위 VLM | `detector.type: vlm_plant` (Claude가 식물마다 판단) | 테스트 통과 |
-| 11/19 | ⑪ VLM 실행 결과 | Colab에서 vlm_plant 실행 | R1C1 = G3, R1C3 = G1, R2C4 = G1, 잎 G1 오탐지 없음 |
-| 11/20 | UI/UX 위치 변경 검토 | 식물 위치를 화면에서 바꾸는 기능 | 가능 확인 → 보류 |
-| 11/23 | ⑫ 학습 없이 공개 모델 적용 | yolov8m.pt(COCO) + yolo26m-cls.pt(ImageNet) + Claude 검수·누락 추가 | 작은 봉오리를 거의 못 찾아 Claude가 대부분 추가 |
-| 11/23 | ⑬ 'G1 0.50' 오탐지 수정 | 박스 크기 픽셀 제한(200px), 검수 확신 0.6, 검수·누락 추가 중복 정리 | 큰 박스 사라짐, Claude 요청 24 → 18번 |
-| 11/23 | **⑭ 모델 선정 + API 사용 방법 변경** | **YOLOv8m + YOLO26m-cls 학습 모델 적용, API 키 파일로 읽기** | 최종 표 11/19와 같음, 봉오리 6개 중 5개를 모델이 찾음 |
+### 2026-11-30 API 사진으로 확인한 것 — 빈 화분 판정을 고정 표로
+- 몇 분 간격 실행 3번에서 식물 수가 6 · 3 · 4 로 흔들림. 식물이 크게 자라 흙이 넓게 보이는 식물 칸
+  (R1C4 0.51~0.57, R2C1 0.26~0.44, R3C2 0.33~0.34)이 잎에 덮인 빈 칸(R2C4 0.37~0.43)보다 어둡게 나옴.
+- 명도 · 채도 · 원 반지름 · 기준을 모두 바꿔 봐도 사진 5세트 58칸 중 최소 5칸 틀림 → 기준값만으로는 못 맞춤.
+  `empty_ratio` 는 0.25 → 0.275 (예전 36칸 그대로, 11/30 은 7칸 → 5칸 틀림).
+- 그래서 `presence.method: fixed` 로 `layout.plants` 표를 그대로 씀. 사진 판단은 계속 계산해 표와 다르면
+  보고서 "처리 경고" 에 `생장 단계: 식물 위치 R1C4: 고정 설정은 식물, 사진 판단은 빈 구멍 (점수 0.51)` 처럼 남김.
+  11/30 사진 2쌍 모두 식물 6칸(R1C2, R1C4, R2C1, R2C3, R3C2, R3C4)으로 맞음. R2C2(유리 용기)는 매번 경고가 나옴.
 
-### 보류 중인 항목
+## 보정 스튜디오 (구멍 위치 · 식물 위치 표 · 높이 모듈 · 높이 보정 A)
 
-- [ ] `grade_two` + `grade_three` 클래스 통합 → 장미농원 방문 후 논의
-- [ ] UI/UX에서 식물 위치 고정·변경 → 11/20 검토: 가능, 보류 (현재는 설정 파일의 O/X 표)
-- [x] 카메라 위치 변경 후 구멍 위치 재보정 (11/14)
-- [x] 범위표(`layout.coverage`)를 새 카메라 시야(모든 칸 CR/CL)에 맞게 수정
+사진 위에서 구멍 원을 끌어 옮기고, 칸마다 식물 O/X 를 바꿔 저장하는 화면입니다. 높이 모듈 켜기 · 끄기와 높이 보정 A(체커보드)도 여기서 합니다.
+화면은 React(`web/`), 서버는 FastAPI(`src/crop_monitor/web/`) — 명령 하나로 둘 다 켜집니다.
 
-### 데이터
+```powershell
+uv run --extra web crop-studio --open                                    # 브라우저 http://localhost:8000
+uv run --extra web crop-studio --sandbox out/studio_sandbox --open       # 연습 모드 (설정 복사본에 저장, 실제 설정은 그대로)
+```
 
-**새 학습 데이터셋 (⑦, new_MR_growth)** — 현재 모델의 학습 데이터
-- 장미농장 사진 **143장**을 새로 라벨링(클래스 4개)하고, G2~G4 크롭을 원본 사진에 붙인 **copy-paste 합성 사진**을 더했습니다.
-- 클래스 대응: `class_0` = grade_four, `class_1` = grade_one, `class_2` = grade_three, `class_3` = grade_two
-- 사진 5장 묶음 단위로 train 118장 / val 25장, 960 창 → 640 타일(train 7,943장 / valid 545장). **test 분할은 없어서** val로 평가합니다.
+- 처음 실행하거나 `web/` 화면 코드가 바뀌었으면 시작 전에 화면을 자동으로 빌드합니다 (`npm ci` 처음 한 번 + `npm run build`, Node.js LTS 필요).
+  `--build always` = 항상 다시 빌드, `--build never` = 빌드하지 않음. Node.js 가 없으면 예전에 빌드한 화면을 쓰거나, 없으면 첫 화면에 설치 방법을 보여 줍니다.
+- 연습 모드: `--sandbox-reset` 을 붙이면 복사본을 지우고 실제 설정에서 다시 복사합니다. 화면 위에 주황 띠가 나옵니다.
+- 다른 컴퓨터에서 열려면 `--host 0.0.0.0` (로그인 기능이 아직 없으니 같은 내부망에서만).
+- 화면 테마 A · B · C 는 오른쪽 위에서 고릅니다 (브라우저에 기억).
 
-| 분류 크롭 | G1 | G2 | G3 | G4 | not_bud |
-| --- | --- | --- | --- | --- | --- |
-| train | 8,643 | 1,182 | 1,009 | 963 | 11,855 |
-| valid | 1,940 | 79 | 33 | 57 | 2,126 |
+| 할 일 | 방법 |
+|---|---|
+| 사진 고르기 | 왼쪽 "사진": 실행 결과 폴더(`out/run/<시각>`), 샘플, "카메라 서버 최신 사진 받기" |
+| 한 칸 옮기기 | 사진의 원을 끌기 (칸별 미세 이동으로 남음) |
+| 격자 전체 옮기기 | Shift + 원 끌기, 또는 왼쪽 "격자" 숫자 (가운데 x · y, 가로 · 세로 간격, 회전) |
+| 식물 O/X | 원을 클릭(끌지 않음) 또는 오른쪽 "트레이 칸" 타일 누르기 (두 카메라 공통) |
+| 자동으로 맞추기 | "밝기로 자동 찾기"(요금 없음) / "Claude 로 다듬기"(`find_holes --vlm` 과 같음, 카메라마다 요청 3번 — 요금 확인 체크 필요). 결과는 화면에만 반영, 저장은 따로 |
+| 되돌리기 | 왼쪽 "실행 취소" · "다시 실행" (Ctrl+Z · Ctrl+Y). 저장 뒤에는 `.bak` 파일 |
+| 저장 | 오른쪽 "바뀐 것" → "구멍 위치 저장" → `holes_CL.yaml` · `holes_CR.yaml` (옮긴 카메라만), "식물 위치 표 저장" → `growth.yaml` 의 `layout.plants` 세 줄만 (주석 그대로). 이전 파일은 `.bak` |
+| 높이 모듈 켜기 · 끄기 | "높이 모듈" 카드 스위치 → "높이 설정 저장" (`config/crops.yaml` 의 `height.enabled` 한 줄만, 이전 파일 `.bak`) |
+| 높이 보정 A (체커보드) | "높이 보정 A" 펼치기 → 사진(카메라 서버 · ZIP · 폴더), 칸 크기, 렌즈 값 고정, 거리 맞추기(줄자 cm · 간격 mm · 사진 값) → "A 실행" → 결과 확인(세로 어긋남 · 간격 · 쌍 수 · 바닥 보드 거리 · 평행화 그림) → "적용" 을 눌러야 교체. 이력 표와 되돌리기, 적용 뒤 "거리 기준 기록" |
 
-**데이터 보강 (⑤, 이전 데이터)** — 생육 사진 143장 봉오리 라벨링(박스 2,326개)과 Roboflow 데이터셋 통합. `dataset_v1.zip`으로 보관하며 이 데이터로는 학습하지 않았습니다.
+- 원 옆 숫자 = 빈 화분 사진 판단 점수(어두운 픽셀 비율). 주황 테두리 · ⚠ = 사진 판단과 표가 다른 칸.
+- "바뀐 것" 에 카메라별 구멍 이동(평균 · 최대 px)과 바뀐 O/X 가 나옵니다. 저장해야 다음 파이프라인 실행부터 적용.
+- 화면을 연 뒤 다른 곳(다른 창 · 손으로 고친 파일)에서 같은 파일이 바뀌었으면 저장하지 않고 "다시 읽기" 를 안내합니다 (파일 버전 확인).
+- 높이 보정 A: 계산은 `checkerboard.run(activate=False)` 로 이력에만 저장하고, 화면에서 "적용" 해야 `stereo_calib.npz` 가 바뀝니다.
+  "줄자 거리" 를 고르면 1차 계산(사진 간격)으로 가장 먼 보드(바닥 보드) 거리를 재고, 줄자 값에 맞게 간격을 비례로 정해 2차 계산합니다
+  (`checkerboard.run_with_tape` — 1차 계산도 이력에 '사용 안 함' 으로 남음). 계산 폴더 `out/calib_A/<시각>/` (모은 사진 `pairs/`, 평행화 그림).
+- 코드
+  - 화면: `web/src/` (`App.tsx`, `components/`, 원 계산 `geometry.ts` 는 서버와 같은 식)
+  - 서버 주소: `src/crop_monitor/web/app.py` (API 목록은 파일 맨 위), 서버 쪽 일: `service.py`, 화면 빌드 확인: `build.py`
+  - 계산 · 저장 (화면과 무관): `src/crop_monitor/studio/core.py`, 높이 보정 A: `studio/calib_a.py`
+- 화면 개발: 서버를 `crop-studio --reload` 로 켜고 `web/` 에서 `npm run dev` → http://localhost:5173 (고치면 바로 반영, `/api` 는 8000 으로 전달).
 
-### 현재 남은 문제
+## 작물 추가 (작물 N)
 
-| 문제 | 현재 상황 | 관련 항목 |
-| --- | --- | --- |
-| G2~G4 분류 약함 | 재현율 G2 0.42 · G3 0.58 · G4 0.63. 한 단계 낮게 보는 경향. Claude 검수가 보완 | G2~G4 데이터 / G2·G3 통합 논의 |
-| 분류 모델 성능 비교 미흡 | 9개 조합 비교에서 분류는 top-1 정확도만 비교 | 11/23 한계 1 |
-| 다른 모델과의 비교 미흡 | YOLO11·YOLOv8·YOLO26 (n/s/m), 30 epoch만 비교 | 11/23 한계 2 |
-| 트레이 결과 정확도 미검증 | 세 방식(화분 단위 VLM·공개 모델·학습 모델) 결과가 같지만 정답 비교 수치 없음 | 평가 데이터 |
-| 등급 판단 검증 부족 | 결과 사진에 봉오리가 3개(꽃 1, 닫힌 봉오리 2)뿐 | 봉오리 많은 시기 사진 |
-| Claude 운영 조건 | 실행마다 인터넷·API 키·요금 필요(약 20번 요청/실행) | 운영 방식 결정 |
-| 식물 간 분리 | 잎이 겹치면 '가장 가까운 구멍' 기준 직선 분할 | 학습형 분할 |
-| Colab 미확인 | 11/23 설정은 로컬(CPU)에서만 실행 | — |
+1. `src/crop_monitor/modules/<모듈>/adapter.py` 작성 — `run(images, spec, out_dir) -> (결과, 경고)` (장미 어댑터와 같은 출력 형식)
+2. `config/crops.yaml` 에 작물 항목 추가 (`growth.module`, `disease.module`)
+3. `config/rules/N.yaml` 작성
 
-### 다음 단계 (권장 순서)
+그래프 코드는 수정하지 않습니다.
 
-1. **Colab 실행 확인**: API 키 파일을 넣고 노트북 5번 실행
-2. **결과 확인**: R1C3·R2C4 G1, R1C1 G3을 원본 사진에서 사람이 확인 (`vlm/` 폴더 참고)
-3. **운영 방식 결정**: 모델 + Claude(현재) / 모델만(요금 없음, G2~G4 약함) / 화분 단위 VLM
-4. **분류 모델 비교 보강**: 클래스별 정밀도·재현율·혼동 행렬로 비교, 다른 모델 추가 비교
-5. **G2~G4 보강**: 크롭 추가 라벨링 후 재학습, 또는 G2·G3 통합 논의
-6. **봉오리가 보이는 트레이 사진 확보**: 실제 검증 + 평가 데이터(test)에 추가
-7. **식물 분리 개선 (선택)**: 학습형 분할(SAM / YOLO-seg)
+## 테스트
 
-### 참고
-
-- Roboflow 프로젝트: [rose_project_4](https://app.roboflow.com/task1-zjf7b/rose_project_4-hkazp-rasbj/browse)
-- 추가 데이터 후보: [Roboflow Universe rose](https://universe.roboflow.com/sanjay-m-7nbqj/rose-tk4yv)
+```powershell
+uv run pytest                  # 전체 52개 (실제 모델로 그래프 실행 포함, 약 4분. 키가 있으면 Claude 요금 발생)
+uv run pytest -m "not slow"    # 빠른 테스트만
+```
