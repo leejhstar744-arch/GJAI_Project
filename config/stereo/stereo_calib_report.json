@@ -1,0 +1,233 @@
+{
+ "method": "median-of-pairs",
+ "intrinsics": "fixed: stereo_calib.npz",
+ "swapped_lr": false,
+ "pairs_used": [
+  "L_00",
+  "L_01",
+  "L_02",
+  "L_03",
+  "L_04",
+  "L_05",
+  "L_06",
+  "L_07",
+  "L_08",
+  "L_09",
+  "L_10",
+  "L_11",
+  "L_12",
+  "L_13",
+  "L_14",
+  "L_15",
+  "L_16",
+  "L_17",
+  "L_18",
+  "L_19",
+  "L_20"
+ ],
+ "dropped": [],
+ "size": [
+  640,
+  480
+ ],
+ "square_mm": 25.2299,
+ "board": [
+  9,
+  6
+ ],
+ "stereo_rms_px": 0.183,
+ "rect_dy_median_px": 0.073,
+ "rect_dy_per_pair": [
+  0.07,
+  0.07,
+  0.06,
+  0.03,
+  0.04,
+  0.04,
+  0.05,
+  0.06,
+  0.07,
+  0.07,
+  0.07,
+  0.08,
+  0.15,
+  0.13,
+  0.16,
+  0.23,
+  0.22,
+  0.22,
+  0.21,
+  0.26,
+  0.05
+ ],
+ "disparity_per_pair": [
+  38.8,
+  38.9,
+  39.1,
+  38.5,
+  38.6,
+  38.6,
+  38.6,
+  39.9,
+  39.8,
+  39.8,
+  39.8,
+  39.9,
+  48.3,
+  48.3,
+  48.3,
+  58.8,
+  58.8,
+  58.9,
+  58.9,
+  58.9,
+  58.7
+ ],
+ "err_left_px": 0.163,
+ "err_right_px": 0.161,
+ "baseline_mm": 36.5,
+ "T_mm": [
+  -36.49,
+  -0.12,
+  0.85
+ ],
+ "rot_deg": 1.954,
+ "fx_left": 603.1,
+ "fx_right": 604.7,
+ "hfov_left_deg": 55.9,
+ "hfov_right_deg": 55.77,
+ "rect_focal_px": 617.9,
+ "grade": "우수",
+ "npz": "C:\\Users\\SAMSUNG\\AppData\\Local\\Temp\\tmpcgrwakvl\\stereo_calib.npz",
+ "pair_distances": [
+  {
+   "pair": "L_00",
+   "pnp_cm": 58.7,
+   "stereo_cm": 58.1,
+   "tilt_deg": 1.5
+  },
+  {
+   "pair": "L_01",
+   "pnp_cm": 58.7,
+   "stereo_cm": 58.0,
+   "tilt_deg": 1.4
+  },
+  {
+   "pair": "L_02",
+   "pnp_cm": 58.5,
+   "stereo_cm": 57.8,
+   "tilt_deg": 1.1
+  },
+  {
+   "pair": "L_03",
+   "pnp_cm": 58.7,
+   "stereo_cm": 58.6,
+   "tilt_deg": 1.4
+  },
+  {
+   "pair": "L_04",
+   "pnp_cm": 58.6,
+   "stereo_cm": 58.5,
+   "tilt_deg": 1.3
+  },
+  {
+   "pair": "L_05",
+   "pnp_cm": 58.6,
+   "stereo_cm": 58.5,
+   "tilt_deg": 1.0
+  },
+  {
+   "pair": "L_06",
+   "pnp_cm": 58.6,
+   "stereo_cm": 58.5,
+   "tilt_deg": 0.9
+  },
+  {
+   "pair": "L_07",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.6,
+   "tilt_deg": 1.5
+  },
+  {
+   "pair": "L_08",
+   "pnp_cm": 56.5,
+   "stereo_cm": 56.7,
+   "tilt_deg": 1.7
+  },
+  {
+   "pair": "L_09",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.7,
+   "tilt_deg": 1.9
+  },
+  {
+   "pair": "L_10",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.6,
+   "tilt_deg": 0.8
+  },
+  {
+   "pair": "L_11",
+   "pnp_cm": 56.6,
+   "stereo_cm": 56.6,
+   "tilt_deg": 0.8
+  },
+  {
+   "pair": "L_12",
+   "pnp_cm": 46.2,
+   "stereo_cm": 46.7,
+   "tilt_deg": 1.3
+  },
+  {
+   "pair": "L_13",
+   "pnp_cm": 46.3,
+   "stereo_cm": 46.7,
+   "tilt_deg": 1.5
+  },
+  {
+   "pair": "L_14",
+   "pnp_cm": 46.3,
+   "stereo_cm": 46.7,
+   "tilt_deg": 1.7
+  },
+  {
+   "pair": "L_15",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.3,
+   "tilt_deg": 2.2
+  },
+  {
+   "pair": "L_16",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.4,
+   "tilt_deg": 3.2
+  },
+  {
+   "pair": "L_17",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.3,
+   "tilt_deg": 4.3
+  },
+  {
+   "pair": "L_18",
+   "pnp_cm": 37.5,
+   "stereo_cm": 38.3,
+   "tilt_deg": 4.9
+  },
+  {
+   "pair": "L_19",
+   "pnp_cm": 37.6,
+   "stereo_cm": 38.3,
+   "tilt_deg": 5.4
+  },
+  {
+   "pair": "L_20",
+   "pnp_cm": 37.6,
+   "stereo_cm": 38.4,
+   "tilt_deg": 5.3
+  }
+ ],
+ "baseline_from_photos_mm": 35.01,
+ "baseline_forced_mm": 36.5,
+ "square_effective_mm": 25.2299
+}

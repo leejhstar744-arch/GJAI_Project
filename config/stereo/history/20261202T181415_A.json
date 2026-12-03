@@ -1,0 +1,22 @@
+{
+ "source": "A",
+ "method": "median-of-pairs",
+ "rect_dy_median_px": 0.073,
+ "pairs_used": 21,
+ "stereo_rms_px": 0.183,
+ "square_mm": 24.2,
+ "board": "9x6",
+ "baseline_mm": 35.01,
+ "swapped_lr": false,
+ "note": "줄자 맞춤 1차 계산 (사진 간격, 사용 안 함)",
+ "intrinsics": "지금 보정 값 고정",
+ "input": "api since 2026-11-30T00:00",
+ "id": "20261202T181415_A",
+ "created": "2026-12-02T18:14:15",
+ "parent": "20261130T130852_A",
+ "rot_deg": 1.954,
+ "size": [
+  640,
+  480
+ ]
+}
